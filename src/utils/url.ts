@@ -159,7 +159,7 @@ export function resolveEmbedUrl(rawUrl: string): { embedUrl: string; wasTransfor
 export function buildRelayUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
-    return `/api/p/${toBase64Url(parsed.origin)}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    return `/api/relay?u=${encodeURIComponent(parsed.href)}`;
   } catch {
     return rawUrl;
   }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { handleRelayRequest } from './lib/relay.ts';
+import { handleRelayByUrl } from './lib/relay.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,20 +19,32 @@ async function startServer() {
 
   const rawBodyParser = express.raw({ type: '*/*', limit: '1mb' });
 
-  // Primary Frame Relay route: /api/p/:originToken/<path>
-  app.use('/api/p/:originToken', rawBodyParser, (req: Request, res: Response) => {
-    const token = Array.isArray(req.params.originToken)
-      ? req.params.originToken[0]
-      : req.params.originToken;
+  // Universal Frame Relay endpoint: /api/relay?u=<encoded-url>
+  app.all('/api/relay', rawBodyParser, (req: Request, res: Response) => {
+    const targetUrl = typeof req.query.u === 'string' ? req.query.u : '';
+    if (!targetUrl) {
+      res.status(400).send('Missing target URL parameter.');
+      return;
+    }
     const body = Buffer.isBuffer(req.body) ? req.body : undefined;
-    void handleRelayRequest(token, req.url, req, res, body);
+    void handleRelayByUrl(targetUrl, req, res, body);
   });
 
-  // Referer fallback for dynamic root-relative assets/APIs
+  // Referer fallback for any missed root-relative request from inside a relayed iframe
   app.use((req: Request, res: Response, next: NextFunction) => {
     const referer = typeof req.headers.referer === 'string' ? req.headers.referer : '';
-    const refMatch = referer.match(/\/api\/p\/([A-Za-z0-9_-]+)/);
-    if (!refMatch) {
+    let refTargetOrigin = '';
+    if (referer) {
+      try {
+        const refUrl = new URL(referer);
+        if (refUrl.pathname === '/api/relay' && refUrl.searchParams.has('u')) {
+          refTargetOrigin = new URL(refUrl.searchParams.get('u')!).origin;
+        }
+      } catch {
+        // Ignore invalid referer
+      }
+    }
+    if (!refTargetOrigin) {
       next();
       return;
     }
@@ -40,7 +52,7 @@ async function startServer() {
     const reqPath = req.path;
     if (
       reqPath === '/' ||
-      reqPath.startsWith('/api/p/') ||
+      reqPath.startsWith('/api/') ||
       reqPath.startsWith('/src/') ||
       reqPath.startsWith('/@') ||
       reqPath.startsWith('/node_modules/') ||
@@ -65,7 +77,7 @@ async function startServer() {
     }
 
     const body = Buffer.isBuffer(req.body) ? req.body : undefined;
-    void handleRelayRequest(refMatch[1], req.originalUrl, req, res, body);
+    void handleRelayByUrl(refTargetOrigin + req.originalUrl, req, res, body);
   });
 
   if (!IS_PROD) {

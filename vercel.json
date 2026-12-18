@@ -2,12 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [
-    {
-      "source": "/api/p/(.*)",
-      "destination": "/api/relay?__p=$1"
-    }
-  ],
   "headers": [
     {
       "source": "/sw.js",
