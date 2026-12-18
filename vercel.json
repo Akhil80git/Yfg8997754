@@ -4,12 +4,8 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/p/:originToken",
-      "destination": "/api/relay?__wb_origin=:originToken&__wb_path="
-    },
-    {
-      "source": "/api/p/:originToken/:rest*",
-      "destination": "/api/relay?__wb_origin=:originToken&__wb_path=:rest*"
+      "source": "/api/p/(.*)",
+      "destination": "/api/relay?__p=$1"
     }
   ],
   "headers": [
