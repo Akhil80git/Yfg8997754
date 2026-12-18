@@ -1,11 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { handleRelayByUrl } from '../lib/relay.js';
-
-export const config = {
-  api: {
-    bodyParser: false,
-  },
-};
+import { handleRelayByUrl } from './_relayCore.js';
 
 const MAX_REQ_BODY_BYTES = 1024 * 1024;
 
@@ -15,7 +9,6 @@ function readRawBody(req) {
     return Promise.resolve(undefined);
   }
 
-  // Handle pre-parsed bodies provided by @vercel/node or Express middlewares
   if (Buffer.isBuffer(req.body)) {
     return Promise.resolve(req.body);
   }
@@ -52,15 +45,31 @@ function readRawBody(req) {
 
 export default async function handler(req, res) {
   let targetUrl = '';
+  let parsedReq = null;
   try {
-    const parsed = new URL(req.url || '/', 'http://localhost');
-    targetUrl = parsed.searchParams.get('u') || '';
+    parsedReq = new URL(req.url || '/', 'http://localhost');
+    targetUrl = parsedReq.searchParams.get('u') || '';
   } catch {
     targetUrl = '';
   }
 
   if (!targetUrl && req.query && req.query.u) {
     targetUrl = Array.isArray(req.query.u) ? String(req.query.u[0] || '') : String(req.query.u);
+  }
+
+  // Referer fallback if a sub-request reached /api/relay without ?u=
+  if (!targetUrl && typeof req.headers?.referer === 'string') {
+    try {
+      const refUrl = new URL(req.headers.referer);
+      if (refUrl.pathname === '/api/relay' && refUrl.searchParams.has('u')) {
+        const refOrigin = new URL(refUrl.searchParams.get('u')).origin;
+        if (parsedReq && parsedReq.pathname !== '/api/relay') {
+          targetUrl = refOrigin + parsedReq.pathname + parsedReq.search;
+        }
+      }
+    } catch {
+      // Ignore invalid referer
+    }
   }
 
   if (!targetUrl) {

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Globe, Menu, RotateCw, Shield, Undo2 } from 'lucide-react';
-import { OfflineIndicator } from './components/OfflineIndicator';
+import { ExternalLink, Globe, Menu, RotateCw, Shield } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SiteDrawer } from './components/SiteDrawer';
 import { SiteFavicon } from './components/SiteFavicon';
@@ -56,7 +55,6 @@ export default function App() {
   );
   const [reloadTokens, setReloadTokens] = useState<Record<string, number>>({});
   const [focusInputSignal, setFocusInputSignal] = useState(0);
-  const [lastDeleted, setLastDeleted] = useState<{ site: SiteItem; index: number } | null>(null);
   const [liveExternalUrl, setLiveExternalUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -136,12 +134,10 @@ export default function App() {
     (id: string) => {
       const index = sites.findIndex((s) => s.id === id);
       if (index === -1) return;
-      const removed = sites[index];
 
       const nextSites = sites.filter((s) => s.id !== id);
       setSites(nextSites);
       setMountedIds((prev) => prev.filter((m) => m !== id));
-      setLastDeleted({ site: removed, index });
 
       if (activeSiteId === id) {
         const fallback = nextSites[index] || nextSites[index - 1] || nextSites[0] || null;
@@ -154,24 +150,6 @@ export default function App() {
     },
     [sites, activeSiteId, activateSite]
   );
-
-  const handleUndoDelete = useCallback(() => {
-    if (!lastDeleted) return;
-    setSites((prev) => {
-      const copy = [...prev];
-      const insertAt = Math.min(lastDeleted.index, copy.length);
-      copy.splice(insertAt, 0, lastDeleted.site);
-      return copy;
-    });
-    activateSite(lastDeleted.site.id);
-    setLastDeleted(null);
-  }, [lastDeleted, activateSite]);
-
-  useEffect(() => {
-    if (!lastDeleted) return;
-    const timer = setTimeout(() => setLastDeleted(null), 5000);
-    return () => clearTimeout(timer);
-  }, [lastDeleted]);
 
   const handleSwitchMode = useCallback((siteId: string, nextMode: FrameMode) => {
     setSites((prev) =>
@@ -311,27 +289,8 @@ export default function App() {
           activeSiteId={activeSiteId}
           reloadTokens={reloadTokens}
           onOpenDrawerToAdd={handleOpenDrawerToAdd}
-          onSwitchMode={handleSwitchMode}
         />
       </div>
-
-      {/* Offline Status Indicator */}
-      <OfflineIndicator />
-
-      {/* Undo delete toast */}
-      {lastDeleted && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-3">
-          <span className="truncate max-w-[180px]">Removed {lastDeleted.site.name}</span>
-          <button
-            type="button"
-            onClick={handleUndoDelete}
-            className="text-blue-300 hover:text-blue-200 font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-            <span>Undo</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }
