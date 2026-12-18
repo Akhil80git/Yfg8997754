@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleRelayRequest } from '../../lib/relay.ts';
+import { handleRelayRequest } from '../lib/relay.ts';
 
 export const config = {
   api: {
@@ -33,7 +33,7 @@ function readRawBody(req: IncomingMessage): Promise<Buffer | undefined> {
 }
 
 export default async function handler(
-  req: IncomingMessage & { query?: Record<string, string | string[] | undefined> },
+  req: IncomingMessage,
   res: ServerResponse
 ): Promise<void> {
   let originToken = '';
@@ -48,11 +48,15 @@ export default async function handler(
     originToken = slashIdx === -1 ? rest : rest.slice(0, slashIdx);
     const subPath = slashIdx === -1 ? '/' : rest.slice(slashIdx) || '/';
     subPathAndQuery = subPath + parsed.search;
-  } else if (req.query?.slug) {
-    const slug = Array.isArray(req.query.slug) ? req.query.slug : [req.query.slug];
-    originToken = slug[0] || '';
-    const subPath = slug.length > 1 ? '/' + slug.slice(1).join('/') : '/';
-    subPathAndQuery = subPath + parsed.search;
+  } else {
+    originToken = parsed.searchParams.get('__wb_origin') || '';
+    const rawPath = parsed.searchParams.get('__wb_path') || '';
+    parsed.searchParams.delete('__wb_origin');
+    parsed.searchParams.delete('__wb_path');
+
+    const normalizedPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+    const remainingSearch = parsed.searchParams.toString();
+    subPathAndQuery = normalizedPath + (remainingSearch ? `?${remainingSearch}` : '');
   }
 
   let body: Buffer | undefined;

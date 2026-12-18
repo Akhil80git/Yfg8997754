@@ -594,10 +594,10 @@ function rewriteTagAttributes(tagHtml: string, currentUrl: URL): string {
   }
 
   out = out.replace(
-    /\b(src|href|action|poster|data-src)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
-    (_match, attr, dbl, sgl) => {
-      const val = dbl !== undefined ? dbl : sgl;
-      const quote = dbl !== undefined ? '"' : "'";
+    /\b(src|href|action|poster|data-src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi,
+    (_match, attr, dbl, sgl, unq) => {
+      const val = dbl !== undefined ? dbl : sgl !== undefined ? sgl : unq;
+      const quote = sgl !== undefined ? "'" : '"';
       const next = toProxyPath(val, currentUrl);
       return `${attr}=${quote}${next}${quote}`;
     }
@@ -645,7 +645,7 @@ function rewriteHtml(html: string, currentUrl: URL): string {
     .replace(/<base\b[^>]*>/gi, '');
 
   out = out.replace(
-    /(<script\b[^>]*>)([\s\S]*?)(<\/script>)|(<style\b[^>]*>)([\s\S]*?)(<\/style>)|(<[a-zA-Z][^>]*>)/gi,
+    /(<script\b(?:[^"'>]|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/script>)|(<style\b(?:[^"'>]|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/style>)|(<[a-zA-Z](?:[^"'>]|"[^"]*"|'[^']*')*>)/gi,
     (
       full,
       scriptOpen,

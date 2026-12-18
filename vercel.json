@@ -2,6 +2,16 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/p/:originToken",
+      "destination": "/api/relay?__wb_origin=:originToken&__wb_path="
+    },
+    {
+      "source": "/api/p/:originToken/:rest*",
+      "destination": "/api/relay?__wb_origin=:originToken&__wb_path=:rest*"
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",
