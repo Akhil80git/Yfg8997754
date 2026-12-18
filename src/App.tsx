@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Globe, Menu, RotateCw, Shield } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  ExternalLink,
+  Globe,
+  Menu,
+  MoreVertical,
+  RotateCw,
+  Shield,
+} from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SiteDrawer } from './components/SiteDrawer';
 import { SiteFavicon } from './components/SiteFavicon';
@@ -19,7 +27,12 @@ function loadInitialSites(): SiteItem[] {
     if (Array.isArray(parsed)) {
       return parsed.filter(
         (item): item is SiteItem =>
-          Boolean(item && typeof item.id === 'string' && typeof item.url === 'string' && typeof item.name === 'string')
+          Boolean(
+            item &&
+              typeof item.id === 'string' &&
+              typeof item.url === 'string' &&
+              typeof item.name === 'string'
+          )
       );
     }
   } catch {
@@ -53,9 +66,11 @@ export default function App() {
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [reloadTokens, setReloadTokens] = useState<Record<string, number>>({});
   const [focusInputSignal, setFocusInputSignal] = useState(0);
   const [liveExternalUrl, setLiveExternalUrl] = useState<string | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -79,7 +94,27 @@ export default function App() {
 
   useEffect(() => {
     setLiveExternalUrl(null);
+    setIsMoreMenuOpen(false);
   }, [activeSiteId]);
+
+  // Close the three-dot menu on outside click or Escape
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isMoreMenuOpen]);
 
   // Listen for safe navigation & fallback mode updates from relayed pages
   useEffect(() => {
@@ -155,6 +190,7 @@ export default function App() {
     setSites((prev) =>
       prev.map((site) => (site.id === siteId ? { ...site, mode: nextMode } : site))
     );
+    setIsMoreMenuOpen(false);
   }, []);
 
   const handleReloadActive = () => {
@@ -163,6 +199,7 @@ export default function App() {
       ...prev,
       [activeSiteId]: (prev[activeSiteId] || 0) + 1,
     }));
+    setIsMoreMenuOpen(false);
   };
 
   const handleOpenDrawerToAdd = () => {
@@ -175,6 +212,12 @@ export default function App() {
     ? resolveSiteFrameTarget(activeSite.url, activeSite.mode).activeMode
     : 'relay';
   const externalHref = liveExternalUrl || activeSite?.url || '#';
+
+  const modeOptions: Array<{ mode: FrameMode; label: string; icon: typeof ExternalLink }> = [
+    { mode: 'tab', label: 'Browser Tab', icon: ExternalLink },
+    { mode: 'relay', label: 'Relay Frame', icon: Shield },
+    { mode: 'direct', label: 'Direct Embed', icon: Globe },
+  ];
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-slate-50 text-slate-900 overflow-hidden">
@@ -211,60 +254,96 @@ export default function App() {
           )}
         </div>
 
-        {/* Right: Active Site Controls & PWA Install */}
+        {/* Right: Quick Open Tab + Three-Dot Menu */}
         <div className="flex items-center gap-1 shrink-0">
           <PWAInstallButton />
           {activeSite && (
             <>
-              <button
-                type="button"
-                onClick={() =>
-                  handleSwitchMode(
-                    activeSite.id,
-                    activeMode === 'relay' ? 'direct' : 'relay'
-                  )
-                }
-                title={
-                  activeMode === 'relay'
-                    ? 'Relay Mode (bypasses frame blocks) — click for Direct'
-                    : 'Direct Mode — click for Relay Mode'
-                }
-                aria-label={`Switch frame mode (currently ${activeMode})`}
-                className={`min-h-[38px] px-2.5 inline-flex items-center gap-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                  activeMode === 'relay'
-                    ? 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {activeMode === 'relay' ? (
-                  <Shield className="w-3.5 h-3.5" />
-                ) : (
-                  <Globe className="w-3.5 h-3.5" />
-                )}
-                <span>{activeMode === 'relay' ? 'Relay' : 'Direct'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleReloadActive}
-                aria-label="Reload website"
-                title="Reload website"
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <RotateCw className="w-4 h-4" />
-              </button>
-
               <a
                 href={externalHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`Open ${activeSite.name} in new tab`}
-                title="Open in new browser tab"
-                className="min-h-[44px] min-w-[44px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                aria-label={`Open ${activeSite.name} in browser tab`}
+                title="Open in browser tab"
+                className="min-h-[38px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
-                <span className="hidden sm:inline">Open Tab</span>
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open Tab</span>
               </a>
+
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsMoreMenuOpen((open) => !open)}
+                  aria-label="Site options"
+                  aria-expanded={isMoreMenuOpen}
+                  aria-haspopup="menu"
+                  title="Site options"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  <MoreVertical className="w-5 h-5" />
+                </button>
+
+                {isMoreMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-2xl shadow-lg py-1.5 z-50"
+                  >
+                    <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      Open Mode
+                    </div>
+                    {modeOptions.map(({ mode, label, icon: Icon }) => {
+                      const selected = activeMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={selected}
+                          onClick={() => handleSwitchMode(activeSite.id, mode)}
+                          className={`w-full px-3 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${
+                            selected
+                              ? 'bg-blue-50 text-blue-700 font-medium'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2.5">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span>{label}</span>
+                          </span>
+                          {selected && <Check className="w-4 h-4 shrink-0" />}
+                        </button>
+                      );
+                    })}
+
+                    <div className="my-1.5 border-t border-slate-100" />
+
+                    {activeMode !== 'tab' && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleReloadActive}
+                        className="w-full px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                      >
+                        <RotateCw className="w-4 h-4 shrink-0" />
+                        <span>Reload Page</span>
+                      </button>
+                    )}
+
+                    <a
+                      href={externalHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      role="menuitem"
+                      onClick={() => setIsMoreMenuOpen(false)}
+                      className="w-full px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                    >
+                      <ExternalLink className="w-4 h-4 shrink-0" />
+                      <span>Open in New Tab</span>
+                    </a>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -288,7 +367,9 @@ export default function App() {
           mountedIds={mountedIds}
           activeSiteId={activeSiteId}
           reloadTokens={reloadTokens}
+          onSelectSite={activateSite}
           onOpenDrawerToAdd={handleOpenDrawerToAdd}
+          onSwitchMode={handleSwitchMode}
         />
       </div>
     </div>

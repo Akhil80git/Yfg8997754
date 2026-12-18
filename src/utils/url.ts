@@ -175,8 +175,18 @@ export function resolveSiteFrameTarget(
     /openstreetmap\.org\/export\/embed\.html/i.test(rawUrl) ||
     /youtube-nocookie\.com\/embed\//i.test(rawUrl);
 
-  const activeMode: FrameMode =
-    preferredMode ?? (isNativeEmbed ? 'direct' : 'relay');
+  let activeMode: FrameMode;
+  if (preferredMode) {
+    activeMode = preferredMode;
+  } else if (isNativeEmbed) {
+    activeMode = 'direct';
+  } else {
+    activeMode = 'tab';
+  }
+
+  if (activeMode === 'tab') {
+    return { src: rawUrl, activeMode: 'tab' };
+  }
 
   if (activeMode === 'direct') {
     return { src: embedUrl, activeMode: 'direct' };

@@ -1,4 +1,4 @@
-export type FrameMode = 'relay' | 'direct';
+export type FrameMode = 'tab' | 'relay' | 'direct';
 
 export interface SiteItem {
   id: string;

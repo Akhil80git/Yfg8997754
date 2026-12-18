@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Plus, Search, Trash2, X } from 'lucide-react';
+import { ExternalLink, Plus, Search, Trash2, X } from 'lucide-react';
 import type { SiteItem } from '../types';
-import { getDisplayHost, normalizeSiteUrl } from '../utils/url';
+import { getDisplayHost, normalizeSiteUrl, resolveSiteFrameTarget } from '../utils/url';
 import { SiteFavicon } from './SiteFavicon';
 
 interface SiteDrawerProps {
@@ -159,6 +159,34 @@ export function SiteDrawer({
             filteredSites.map((site) => {
               const isActive = site.id === activeSiteId;
               const host = getDisplayHost(site.url);
+              const { activeMode } = resolveSiteFrameTarget(site.url, site.mode);
+              const isTabMode = activeMode === 'tab';
+
+              const rowContent = (
+                <>
+                  <SiteFavicon url={site.url} name={site.name} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`text-sm truncate ${
+                          isActive ? 'font-semibold text-blue-700' : 'font-medium text-slate-900'
+                        }`}
+                      >
+                        {site.name}
+                      </span>
+                      {isTabMode && (
+                        <ExternalLink
+                          aria-hidden="true"
+                          className="w-3 h-3 shrink-0 text-slate-400"
+                        />
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 font-mono truncate mt-0.5">
+                      {host}
+                    </p>
+                  </div>
+                </>
+              );
 
               return (
                 <div
@@ -169,32 +197,35 @@ export function SiteDrawer({
                       : 'hover:bg-slate-100/80 text-slate-800'
                   }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectSite(site.id);
-                      if (window.innerWidth < 1024) {
-                        onClose();
-                      }
-                    }}
-                    className="flex-1 min-w-0 min-h-[54px] flex items-center gap-3 pl-2.5 pr-1 py-2 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                  >
-                    <SiteFavicon url={site.url} name={site.name} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`text-sm truncate ${
-                            isActive ? 'font-semibold text-blue-700' : 'font-medium text-slate-900'
-                          }`}
-                        >
-                          {site.name}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 font-mono truncate mt-0.5">
-                        {host}
-                      </p>
-                    </div>
-                  </button>
+                  {isTabMode ? (
+                    <a
+                      href={site.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        onSelectSite(site.id);
+                        if (window.innerWidth < 1024) {
+                          onClose();
+                        }
+                      }}
+                      className="flex-1 min-w-0 min-h-[54px] flex items-center gap-3 pl-2.5 pr-1 py-2 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    >
+                      {rowContent}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectSite(site.id);
+                        if (window.innerWidth < 1024) {
+                          onClose();
+                        }
+                      }}
+                      className="flex-1 min-w-0 min-h-[54px] flex items-center gap-3 pl-2.5 pr-1 py-2 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    >
+                      {rowContent}
+                    </button>
+                  )}
 
                   <button
                     type="button"
