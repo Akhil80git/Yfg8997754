@@ -16,6 +16,23 @@ const BROWSER_UA =
 /** @type {Map<string, Map<string, any>>} */
 const sessionCookieJars = new Map();
 
+const MAX_JAR_COOKIE_BYTES = 3400;
+
+function isHttpsRequest(req) {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  return (
+    forwardedProto === 'https' ||
+    (Array.isArray(forwardedProto) && forwardedProto.includes('https')) ||
+    Boolean(req.socket && req.socket.encrypted)
+  );
+}
+
+function buildCookieString(name, value, isHttps) {
+  return isHttps
+    ? `${name}=${value}; Path=/api/relay; HttpOnly; Secure; SameSite=None; Partitioned`
+    : `${name}=${value}; Path=/api/relay; HttpOnly; SameSite=Lax`;
+}
+
 function parseWebDockCookies(cookieHeader) {
   const result = {};
   if (!cookieHeader) return result;
@@ -29,46 +46,98 @@ function parseWebDockCookies(cookieHeader) {
   return result;
 }
 
-function getOrCreateSessionId(req, res) {
-  const cookies = parseWebDockCookies(req.headers.cookie);
-  const existing = cookies.webdock_sid;
-  if (existing && /^[a-f0-9]{32,64}$/.test(existing)) {
-    if (!sessionCookieJars.has(existing)) {
-      if (sessionCookieJars.size >= MAX_SESSIONS) {
-        const oldestKey = sessionCookieJars.keys().next().value;
-        if (oldestKey) sessionCookieJars.delete(oldestKey);
+function hydrateJarFromBrowserCookie(jar, encodedJar) {
+  if (!encodedJar) return;
+  try {
+    const rawJson = Buffer.from(encodedJar, 'base64url').toString('utf8');
+    const items = JSON.parse(rawJson);
+    if (!Array.isArray(items)) return;
+    const now = Date.now();
+    for (const item of items) {
+      if (!Array.isArray(item) || item.length < 7) continue;
+      const [domain, cookiePath, name, value, hostOnly, secure, expiresAt, httpOnly] = item;
+      if (!domain || !name) continue;
+      if (expiresAt !== null && expiresAt <= now) continue;
+      const storageKey = `${domain}|${cookiePath || '/'}|${name}`;
+      if (!jar.has(storageKey)) {
+        jar.set(storageKey, {
+          name: String(name),
+          value: String(value ?? ''),
+          domain: String(domain),
+          hostOnly: Boolean(hostOnly),
+          path: String(cookiePath || '/'),
+          secure: Boolean(secure),
+          httpOnly: Boolean(httpOnly),
+          expiresAt: typeof expiresAt === 'number' ? expiresAt : null,
+        });
       }
-      sessionCookieJars.set(existing, new Map());
     }
-    return existing;
+  } catch {
+    // Ignore malformed browser cookie jar
   }
-
-  const sid = crypto.randomBytes(24).toString('hex');
-  if (sessionCookieJars.size >= MAX_SESSIONS) {
-    const oldestKey = sessionCookieJars.keys().next().value;
-    if (oldestKey) sessionCookieJars.delete(oldestKey);
-  }
-  sessionCookieJars.set(sid, new Map());
-
-  const forwardedProto = req.headers['x-forwarded-proto'];
-  const isHttps =
-    forwardedProto === 'https' ||
-    (Array.isArray(forwardedProto) && forwardedProto.includes('https')) ||
-    Boolean(req.socket && req.socket.encrypted);
-
-  const cookieAttrs = isHttps
-    ? `webdock_sid=${sid}; Path=/api/relay; HttpOnly; Secure; SameSite=None; Partitioned`
-    : `webdock_sid=${sid}; Path=/api/relay; HttpOnly; SameSite=Lax`;
-  res.setHeader('Set-Cookie', cookieAttrs);
-  return sid;
 }
 
-function storeUpstreamCookies(sid, targetUrl, setCookieHeaders) {
-  const jar = sessionCookieJars.get(sid);
-  if (!jar || !setCookieHeaders.length) return;
+function serializeJarForCookie(jar) {
+  if (!jar || jar.size === 0) return '';
+  const now = Date.now();
+  const entries = [];
+  for (const entry of jar.values()) {
+    if (entry.expiresAt !== null && entry.expiresAt <= now) continue;
+    entries.push([
+      entry.domain,
+      entry.path,
+      entry.name,
+      entry.value,
+      entry.hostOnly ? 1 : 0,
+      entry.secure ? 1 : 0,
+      entry.expiresAt,
+      entry.httpOnly ? 1 : 0,
+    ]);
+  }
+  // Keep newest entries within browser 4KB cookie budget
+  while (entries.length > 0) {
+    const encoded = Buffer.from(JSON.stringify(entries), 'utf8').toString('base64url');
+    if (encoded.length <= MAX_JAR_COOKIE_BYTES) {
+      return encoded;
+    }
+    entries.shift();
+  }
+  return '';
+}
+
+function getOrCreateSession(req) {
+  const cookies = parseWebDockCookies(req.headers.cookie);
+  const existing = cookies.webdock_sid;
+  let sid = existing && /^[a-f0-9]{32,64}$/.test(existing) ? existing : '';
+  const isNewSid = !sid;
+
+  if (!sid) {
+    sid = crypto.randomBytes(24).toString('hex');
+  }
+
+  let jar = sessionCookieJars.get(sid);
+  if (!jar) {
+    if (sessionCookieJars.size >= MAX_SESSIONS) {
+      const oldestKey = sessionCookieJars.keys().next().value;
+      if (oldestKey) sessionCookieJars.delete(oldestKey);
+    }
+    jar = new Map();
+    sessionCookieJars.set(sid, jar);
+  }
+
+  if (cookies.webdock_jar) {
+    hydrateJarFromBrowserCookie(jar, cookies.webdock_jar);
+  }
+
+  return { sid, isNewSid, jar };
+}
+
+function storeUpstreamCookies(jar, targetUrl, setCookieHeaders) {
+  if (!jar || !setCookieHeaders.length) return false;
 
   const targetHost = targetUrl.hostname.toLowerCase();
   const now = Date.now();
+  let changed = false;
 
   for (const rawCookie of setCookieHeaders) {
     const segments = rawCookie.split(';').map((s) => s.trim());
@@ -84,6 +153,7 @@ function storeUpstreamCookies(sid, targetUrl, setCookieHeaders) {
     let hostOnly = true;
     let cookiePath = '/';
     let secure = false;
+    let httpOnly = false;
     let expiresAt = null;
 
     for (let i = 1; i < segments.length; i++) {
@@ -102,6 +172,8 @@ function storeUpstreamCookies(sid, targetUrl, setCookieHeaders) {
         cookiePath = attrVal;
       } else if (attrName === 'secure') {
         secure = true;
+      } else if (attrName === 'httponly') {
+        httpOnly = true;
       } else if (attrName === 'max-age') {
         const secs = Number(attrVal);
         if (!Number.isNaN(secs)) {
@@ -117,7 +189,7 @@ function storeUpstreamCookies(sid, targetUrl, setCookieHeaders) {
 
     const storageKey = `${domain}|${cookiePath}|${name}`;
     if (expiresAt !== null && expiresAt <= now) {
-      jar.delete(storageKey);
+      if (jar.delete(storageKey)) changed = true;
       continue;
     }
 
@@ -133,14 +205,17 @@ function storeUpstreamCookies(sid, targetUrl, setCookieHeaders) {
       hostOnly,
       path: cookiePath,
       secure,
+      httpOnly,
       expiresAt,
     });
+    changed = true;
   }
+
+  return changed;
 }
 
-function getUpstreamCookieHeader(sid, targetUrl) {
-  const jar = sessionCookieJars.get(sid);
-  if (!jar || jar.size === 0) return '';
+function getMatchedUpstreamCookies(jar, targetUrl, includeHttpOnly = true) {
+  if (!jar || jar.size === 0) return [];
 
   const targetHost = targetUrl.hostname.toLowerCase();
   const targetPath = targetUrl.pathname || '/';
@@ -153,16 +228,37 @@ function getUpstreamCookieHeader(sid, targetUrl) {
       jar.delete(key);
       continue;
     }
+    if (!includeHttpOnly && entry.httpOnly) continue;
     if (entry.secure && !isHttps) continue;
     const domainMatch = entry.hostOnly
       ? targetHost === entry.domain
       : targetHost === entry.domain || targetHost.endsWith('.' + entry.domain);
     if (!domainMatch) continue;
     if (!targetPath.startsWith(entry.path)) continue;
-    matched.push(`${entry.name}=${entry.value}`);
+    matched.push(entry);
   }
 
-  return matched.join('; ');
+  return matched;
+}
+
+function getUpstreamCookieHeader(jar, targetUrl, extraClientCookies = '') {
+  const matched = getMatchedUpstreamCookies(jar, targetUrl, true);
+  const map = new Map();
+  for (const entry of matched) {
+    map.set(entry.name, entry.value);
+  }
+  if (extraClientCookies) {
+    for (const part of extraClientCookies.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      if (k) map.set(k, v);
+    }
+  }
+  return Array.from(map.entries())
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
 }
 
 function isPrivateIpv4(ip) {
@@ -262,6 +358,20 @@ async function validateExternalUrl(rawUrl, requestHost) {
   return { ok: true, url: parsed };
 }
 
+function decodeHtmlEntities(str) {
+  if (!str || !str.includes('&')) return str;
+  return str
+    .replace(/&amp;/gi, '&')
+    .replace(/&#38;/g, '&')
+    .replace(/&#x26;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#34;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>');
+}
+
 function toRelayUrl(rawRef, currentUrl) {
   const trimmed = rawRef.trim();
   if (
@@ -285,7 +395,7 @@ function toRelayUrl(rawRef, currentUrl) {
 }
 
 function rewriteSrcset(srcset, currentUrl) {
-  return srcset
+  return decodeHtmlEntities(srcset)
     .split(',')
     .map((entry) => {
       const parts = entry.trim().split(/\s+/);
@@ -296,16 +406,18 @@ function rewriteSrcset(srcset, currentUrl) {
     .join(', ');
 }
 
-function buildInjectedClientScript(targetUrl) {
+function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
   const originJson = JSON.stringify(targetUrl.origin);
   const hrefJson = JSON.stringify(targetUrl.href);
   const realPathJson = JSON.stringify(targetUrl.pathname + targetUrl.search + targetUrl.hash);
+  const cookiesJson = JSON.stringify(initialJsCookies);
 
   return `<script data-webdock="shim">
 (function(){
   var TARGET_ORIGIN = ${originJson};
   var TARGET_HREF = ${hrefJson};
   var REAL_PATH = ${realPathJson};
+  var INITIAL_COOKIES = ${cookiesJson};
   var APP_ORIGIN = window.location.origin;
 
   function currentVirtualHref(){
@@ -436,6 +548,52 @@ function buildInjectedClientScript(targetUrl) {
     }
   };
 
+  // Per-origin virtual document.cookie store so sites verify cookies are enabled & keep CSRF/client cookies
+  var cookieStoreKey = "wd_ck:" + TARGET_ORIGIN;
+  var virtualCookies = {};
+  try {
+    var saved = sessionStorage.getItem(cookieStoreKey);
+    if (saved) virtualCookies = JSON.parse(saved) || {};
+  } catch (e) {}
+  if (Array.isArray(INITIAL_COOKIES)) {
+    for (var ci = 0; ci < INITIAL_COOKIES.length; ci++) {
+      var ck = INITIAL_COOKIES[ci];
+      if (ck && ck.name) virtualCookies[ck.name] = ck.value;
+    }
+    try { sessionStorage.setItem(cookieStoreKey, JSON.stringify(virtualCookies)); } catch (e) {}
+  }
+
+  function formatVirtualCookies(){
+    var out = [];
+    for (var k in virtualCookies) {
+      if (Object.prototype.hasOwnProperty.call(virtualCookies, k)) {
+        out.push(k + "=" + virtualCookies[k]);
+      }
+    }
+    return out.join("; ");
+  }
+
+  try {
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: function(){ return formatVirtualCookies(); },
+      set: function(val){
+        if (typeof val !== "string") return;
+        var first = val.split(";")[0] || "";
+        var eq = first.indexOf("=");
+        if (eq <= 0) return;
+        var cname = first.slice(0, eq).trim();
+        var cval = first.slice(eq + 1).trim();
+        if (/max-age\\s*=\\s*0\\b/i.test(val) || /expires\\s*=\\s*Thu,\\s*01\\s+Jan\\s+1970/i.test(val)) {
+          delete virtualCookies[cname];
+        } else {
+          virtualCookies[cname] = cval;
+        }
+        try { sessionStorage.setItem(cookieStoreKey, JSON.stringify(virtualCookies)); } catch (e) {}
+      }
+    });
+  } catch (e) {}
+
   try {
     if (typeof window.navigation !== "undefined" && window.navigation && window.navigation.addEventListener) {
       window.navigation.addEventListener("navigate", function(ev){
@@ -443,12 +601,15 @@ function buildInjectedClientScript(targetUrl) {
           if (inHistoryCall || !ev || !ev.destination || !ev.destination.url) return;
           if (ev.navigationType === "reload" || ev.hashChange || ev.downloadRequest) return;
           var dest = new URL(ev.destination.url);
-          if (dest.origin === APP_ORIGIN && dest.pathname !== "/api/relay") {
-            var proxiedDest = proxyUrl(dest.pathname + dest.search + dest.hash);
-            if (proxiedDest && proxiedDest.indexOf("/api/relay") === 0 && ev.cancelable) {
-              ev.preventDefault();
-              window.location.replace(proxiedDest);
-            }
+          if (dest.protocol !== "http:" && dest.protocol !== "https:") return;
+          if (dest.origin === APP_ORIGIN && dest.pathname === "/api/relay") return;
+          var rawDest = dest.origin === APP_ORIGIN
+            ? dest.pathname + dest.search + dest.hash
+            : dest.href;
+          var proxiedDest = proxyUrl(rawDest);
+          if (proxiedDest && proxiedDest.indexOf("/api/relay") === 0 && ev.cancelable) {
+            ev.preventDefault();
+            window.location.replace(proxiedDest);
           }
         } catch (err) {}
       });
@@ -459,6 +620,7 @@ function buildInjectedClientScript(targetUrl) {
   if (origFetch) {
     window.fetch = function(resource, init){
       try {
+        var clientCk = formatVirtualCookies();
         if (typeof resource === "string") {
           resource = proxyUrl(resource);
         } else if (typeof URL !== "undefined" && resource instanceof URL) {
@@ -466,9 +628,11 @@ function buildInjectedClientScript(targetUrl) {
         } else if (resource && typeof Request !== "undefined" && resource instanceof Request) {
           var nextUrl = proxyUrl(resource.url);
           if (nextUrl !== resource.url) {
+            var clonedHeaders = new Headers(resource.headers);
+            if (clientCk) clonedHeaders.set("X-WebDock-Client-Cookies", clientCk);
             var reqInit = {
               method: resource.method,
-              headers: resource.headers,
+              headers: clonedHeaders,
               credentials: resource.credentials,
               cache: resource.cache,
               redirect: resource.redirect,
@@ -484,20 +648,37 @@ function buildInjectedClientScript(targetUrl) {
             resource = new Request(nextUrl, reqInit);
           }
         }
+        if (typeof resource === "string" && resource.indexOf("/api/relay") === 0 && clientCk) {
+          init = init ? Object.assign({}, init) : {};
+          var h = new Headers(init.headers || {});
+          if (!h.has("X-WebDock-Client-Cookies")) h.set("X-WebDock-Client-Cookies", clientCk);
+          init.headers = h;
+        }
       } catch (e) {}
       return origFetch.call(this, resource, init);
     };
   }
 
   var origXhrOpen = XMLHttpRequest.prototype.open;
+  var origXhrSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function(method, url){
     var args = Array.prototype.slice.call(arguments);
-    if (typeof url === "string") {
-      args[1] = proxyUrl(url);
-    } else if (typeof URL !== "undefined" && url instanceof URL) {
-      args[1] = proxyUrl(url.href);
+    var target = typeof url === "string" ? url : (typeof URL !== "undefined" && url instanceof URL ? url.href : "");
+    if (target) {
+      var proxied = proxyUrl(target);
+      args[1] = proxied;
+      this.__webdockProxied = proxied.indexOf("/api/relay") === 0;
     }
     return origXhrOpen.apply(this, args);
+  };
+  XMLHttpRequest.prototype.send = function(){
+    try {
+      if (this.__webdockProxied) {
+        var clientCk = formatVirtualCookies();
+        if (clientCk) this.setRequestHeader("X-WebDock-Client-Cookies", clientCk);
+      }
+    } catch (e) {}
+    return origXhrSend.apply(this, arguments);
   };
 
   if (navigator.sendBeacon) {
@@ -604,6 +785,14 @@ function buildInjectedClientScript(targetUrl) {
     };
   }
 
+  try {
+    var origPostMsg = window.postMessage;
+    window.postMessage = function(message, targetOrigin, transfer){
+      if (targetOrigin === TARGET_ORIGIN) targetOrigin = APP_ORIGIN;
+      return origPostMsg.call(this, message, targetOrigin, transfer);
+    };
+  } catch (e) {}
+
   document.addEventListener("click", function(e){
     var el = e.target;
     while (el && el.tagName !== "A") el = el.parentElement;
@@ -672,7 +861,8 @@ function rewriteTagAttributes(tagHtml, currentUrl) {
   out = out.replace(
     /\b(src|href|action|poster|data-src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi,
     (_match, attr, dbl, sgl, unq) => {
-      const val = dbl !== undefined ? dbl : sgl !== undefined ? sgl : unq;
+      const rawVal = dbl !== undefined ? dbl : sgl !== undefined ? sgl : unq;
+      const val = decodeHtmlEntities(rawVal);
       const quote = sgl !== undefined ? "'" : '"';
       const next = toRelayUrl(val, currentUrl);
       return `${attr}=${quote}${next}${quote}`;
@@ -715,7 +905,7 @@ function rewriteTagAttributes(tagHtml, currentUrl) {
   return out;
 }
 
-function rewriteHtml(html, currentUrl) {
+function rewriteHtml(html, currentUrl, initialJsCookies = []) {
   let out = html
     .replace(/<meta[^>]+http-equiv\s*=\s*["']?(content-security-policy|x-frame-options)["']?[^>]*>/gi, '')
     .replace(/<base\b[^>]*>/gi, '');
@@ -748,7 +938,7 @@ function rewriteHtml(html, currentUrl) {
     }
   );
 
-  const shim = buildInjectedClientScript(currentUrl);
+  const shim = buildInjectedClientScript(currentUrl, initialJsCookies);
   if (/<head\b[^>]*>/i.test(out)) {
     out = out.replace(/<head\b([^>]*)>/i, `<head$1>${shim}`);
   } else if (/<html\b[^>]*>/i.test(out)) {
@@ -856,6 +1046,28 @@ function sendHtml(res, statusCode, html) {
   res.end(html);
 }
 
+const BLOCKED_FORWARD_HEADERS = new Set([
+  'host',
+  'connection',
+  'keep-alive',
+  'transfer-encoding',
+  'upgrade',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'cookie',
+  'referer',
+  'origin',
+  'content-length',
+  'accept-encoding',
+  'x-webdock-client-cookies',
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-forwarded-port',
+  'x-real-ip',
+]);
+
 export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
   let targetUrl;
   try {
@@ -866,11 +1078,17 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
     return;
   }
 
-  const sid = getOrCreateSessionId(req, res);
+  const { sid, isNewSid, jar } = getOrCreateSession(req);
+  const isHttps = isHttpsRequest(req);
   const requestHost = typeof req.headers.host === 'string' ? req.headers.host : undefined;
+  const extraClientCookies =
+    typeof req.headers['x-webdock-client-cookies'] === 'string'
+      ? req.headers['x-webdock-client-cookies']
+      : '';
 
   let currentUrl = targetUrl;
   let upstreamRes = null;
+  let jarModified = false;
   let method = (req.method || 'GET').toUpperCase();
   const allowedMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
   if (!allowedMethods.has(method)) {
@@ -896,24 +1114,40 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
           typeof req.headers.accept === 'string'
             ? req.headers.accept
             : 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Language':
+          typeof req.headers['accept-language'] === 'string'
+            ? req.headers['accept-language']
+            : 'en-US,en;q=0.9',
         Referer: currentUrl.origin + '/',
       };
 
+      // Forward auth, CSRF, XHR, Range, and custom API headers cleanly
+      for (const [hKey, hVal] of Object.entries(req.headers)) {
+        const lowerKey = hKey.toLowerCase();
+        if (
+          BLOCKED_FORWARD_HEADERS.has(lowerKey) ||
+          lowerKey.startsWith('x-vercel-') ||
+          lowerKey.startsWith('cf-') ||
+          lowerKey.startsWith('sec-fetch-') ||
+          lowerKey.startsWith('sec-ch-')
+        ) {
+          continue;
+        }
+        if (typeof hVal === 'string' && hVal.length > 0 && !(lowerKey in forwardHeaders)) {
+          forwardHeaders[hKey] = hVal;
+        }
+      }
+
       if (method !== 'GET' && method !== 'HEAD') {
         forwardHeaders.Origin = currentUrl.origin;
+      } else {
+        delete forwardHeaders['Content-Type'];
+        delete forwardHeaders['content-type'];
       }
 
-      const cookieHeader = getUpstreamCookieHeader(sid, currentUrl);
+      const cookieHeader = getUpstreamCookieHeader(jar, currentUrl, extraClientCookies);
       if (cookieHeader) {
         forwardHeaders.Cookie = cookieHeader;
-      }
-
-      if (
-        (method === 'POST' || method === 'PUT' || method === 'PATCH') &&
-        typeof req.headers['content-type'] === 'string'
-      ) {
-        forwardHeaders['Content-Type'] = req.headers['content-type'];
       }
 
       const bodyPayload =
@@ -936,7 +1170,9 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
           ? upstreamRes.headers.getSetCookie()
           : [];
       if (setCookies.length > 0) {
-        storeUpstreamCookies(sid, currentUrl, setCookies);
+        if (storeUpstreamCookies(jar, currentUrl, setCookies)) {
+          jarModified = true;
+        }
       }
 
       if (
@@ -952,7 +1188,13 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
           return;
         }
         currentUrl = nextUrl;
-        if (upstreamRes.status === 303) method = 'GET';
+        if (
+          upstreamRes.status === 301 ||
+          upstreamRes.status === 302 ||
+          upstreamRes.status === 303
+        ) {
+          method = 'GET';
+        }
         continue;
       }
 
@@ -967,6 +1209,21 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
     return;
   }
 
+  // Persist session ID and serialized upstream cookies across serverless containers
+  const setCookieList = [];
+  if (isNewSid) {
+    setCookieList.push(buildCookieString('webdock_sid', sid, isHttps));
+  }
+  if (jarModified) {
+    const serialized = serializeJarForCookie(jar);
+    if (serialized) {
+      setCookieList.push(buildCookieString('webdock_jar', serialized, isHttps));
+    }
+  }
+  if (setCookieList.length > 0) {
+    res.setHeader('Set-Cookie', setCookieList);
+  }
+
   if (!upstreamRes) {
     sendHtml(res, 502, renderFriendlyProxyError(currentUrl.href, 'No response received from website.'));
     return;
@@ -979,6 +1236,12 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
   res.setHeader('Content-Type', contentType);
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+
+  const contentRange = upstreamRes.headers.get('content-range');
+  if (contentRange) res.setHeader('Content-Range', contentRange);
+  const acceptRanges = upstreamRes.headers.get('accept-ranges');
+  if (acceptRanges) res.setHeader('Accept-Ranges', acceptRanges);
 
   if (
     method === 'HEAD' ||
@@ -1027,27 +1290,25 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
       );
       return;
     }
-    const rewritten = rewriteHtml(htmlStr, currentUrl);
+    const jsCookies = getMatchedUpstreamCookies(jar, currentUrl, false).map((c) => ({
+      name: c.name,
+      value: c.value,
+    }));
+    const rewritten = rewriteHtml(htmlStr, currentUrl, jsCookies);
     res.end(rewritten);
     return;
   }
 
   if (lowerType.includes('text/css')) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
     const rewritten = rewriteCss(buf.toString('utf8'), currentUrl);
     res.end(rewritten);
     return;
   }
 
   if (lowerType.includes('javascript')) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
     const rewritten = rewriteJsModuleImports(buf.toString('utf8'), currentUrl);
     res.end(rewritten);
     return;
-  }
-
-  if (lowerType.includes('font') || lowerType.includes('woff')) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
   }
 
   res.end(buf);
