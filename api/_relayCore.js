@@ -465,9 +465,48 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
 
   function notifyParent(urlStr){
     try {
-      window.parent.postMessage({ type: "webdock:location", url: urlStr }, APP_ORIGIN);
+      window.parent.postMessage({
+        type: "webdock:location",
+        url: urlStr,
+        origin: TARGET_ORIGIN,
+        scrollY: Math.round(window.scrollY || window.pageYOffset || 0)
+      }, APP_ORIGIN);
     } catch (e) {}
   }
+
+  var scrollTimer = null;
+  function sendScrollSnapshot(){
+    try {
+      window.parent.postMessage({
+        type: "webdock:scroll",
+        url: currentVirtualHref(),
+        origin: TARGET_ORIGIN,
+        scrollY: Math.round(window.scrollY || window.pageYOffset || 0)
+      }, APP_ORIGIN);
+    } catch (e) {}
+  }
+
+  window.addEventListener("scroll", function(){
+    if (scrollTimer) return;
+    scrollTimer = setTimeout(function(){
+      scrollTimer = null;
+      sendScrollSnapshot();
+    }, 250);
+  }, { passive: true });
+  window.addEventListener("pagehide", sendScrollSnapshot);
+
+  window.addEventListener("message", function(ev){
+    if (ev.origin !== APP_ORIGIN || !ev.data || ev.data.type !== "webdock:restore-scroll") return;
+    var y = Number(ev.data.scrollY);
+    if (!isFinite(y) || y <= 0) return;
+    var apply = function(){
+      try { window.scrollTo(0, y); } catch (e) {}
+    };
+    apply();
+    setTimeout(apply, 200);
+    setTimeout(apply, 600);
+    setTimeout(apply, 1200);
+  });
 
   var origPush = history.pushState;
   var origReplace = history.replaceState;

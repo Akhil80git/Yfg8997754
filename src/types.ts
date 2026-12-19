@@ -7,3 +7,13 @@ export interface SiteItem {
   createdAt: number;
   mode?: FrameMode;
 }
+
+export interface HistoryEntry {
+  siteId: string;
+  name: string;
+  url: string;
+  lastUrl: string;
+  scrollY?: number;
+  mode: FrameMode;
+  visitedAt: number;
+}

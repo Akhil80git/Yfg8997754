@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Globe, Menu } from 'lucide-react';
-import type { FrameMode, SiteItem } from '../types';
+import type { SiteItem } from '../types';
 import { getDisplayHost, resolveSiteFrameTarget } from '../utils/url';
 import { SiteFavicon } from './SiteFavicon';
 
@@ -9,9 +9,9 @@ interface SiteViewportProps {
   mountedIds: string[];
   activeSiteId: string | null;
   reloadTokens: Record<string, number>;
-  onSelectSite: (siteId: string) => void;
-  onOpenDrawerToAdd: () => void;
-  onSwitchMode: (siteId: string, mode: FrameMode) => void;
+  resumeUrls: Record<string, string>;
+  resumeScrolls: Record<string, number>;
+  onOpenDrawer: () => void;
 }
 
 export function SiteViewport({
@@ -19,10 +19,14 @@ export function SiteViewport({
   mountedIds,
   activeSiteId,
   reloadTokens,
-  onSelectSite,
-  onOpenDrawerToAdd,
+  resumeUrls,
+  resumeScrolls,
+  onOpenDrawer,
 }: SiteViewportProps) {
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  // Lock initial src per mount key so updating live history URL never reloads an active iframe
+  const initialSrcMapRef = useRef<Record<string, string>>({});
+  const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
 
   const activeSite = sites.find((s) => s.id === activeSiteId) ?? null;
   const activeTarget = activeSite
@@ -44,23 +48,20 @@ export function SiteViewport({
   if (!activeSite || !activeTarget) {
     return (
       <div className="flex-1 flex items-center justify-center p-6 bg-slate-50">
-        <div className="max-w-sm w-full text-center space-y-4">
+        <div className="max-w-xs w-full text-center space-y-4">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-700">
             <Globe className="w-6 h-6" />
           </div>
-          <div className="space-y-1.5">
-            <h1 className="text-lg font-semibold text-slate-900">No website saved</h1>
-            <p className="text-sm text-slate-500">
-              Open the menu to add a name and URL at the bottom.
-            </p>
-          </div>
+          <p className="text-sm text-slate-500">
+            Open the menu to pick or add a website.
+          </p>
           <button
             type="button"
-            onClick={onOpenDrawerToAdd}
+            onClick={onOpenDrawer}
             className="min-h-[44px] px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
           >
             <Menu className="w-4 h-4" />
-            <span>Open Menu & Add Site</span>
+            <span>Open Menu</span>
           </button>
         </div>
       </div>
@@ -86,25 +87,50 @@ export function SiteViewport({
         </div>
       )}
 
-      {/* Keep-alive iframe stack for Relay/Direct sites */}
+      {/* Keep-alive iframe stack so Relay/Direct sites stay exactly where you left off */}
       {mountedFrameSites.map((site) => {
         const isActive = site.id === activeSite.id;
-        const target = resolveSiteFrameTarget(site.url, site.mode);
         const reloadCount = reloadTokens[site.id] || 0;
+        const baseTarget = resolveSiteFrameTarget(site.url, site.mode);
+        const mountKey = `${site.id}-${baseTarget.activeMode}-${reloadCount}`;
+
+        if (!initialSrcMapRef.current[mountKey]) {
+          const savedUrl = resumeUrls[site.id];
+          const resumeTarget = savedUrl
+            ? resolveSiteFrameTarget(savedUrl, baseTarget.activeMode)
+            : baseTarget;
+          initialSrcMapRef.current[mountKey] = resumeTarget.src;
+        }
+
+        const initialSrc = initialSrcMapRef.current[mountKey];
+        const savedScrollY = resumeScrolls[site.id] || 0;
 
         return (
           <iframe
-            key={`${site.id}-${target.activeMode}-${reloadCount}`}
-            src={target.src}
+            key={mountKey}
+            ref={(el) => {
+              iframeRefs.current[site.id] = el;
+            }}
+            src={initialSrc}
             title={site.name}
             onLoad={() => {
               setLoadingId((curr) => (curr === site.id ? null : curr));
+              if (baseTarget.activeMode === 'relay' && savedScrollY > 0) {
+                try {
+                  iframeRefs.current[site.id]?.contentWindow?.postMessage(
+                    { type: 'webdock:restore-scroll', scrollY: savedScrollY },
+                    window.location.origin
+                  );
+                } catch {
+                  // Ignore cross-origin postMessage restrictions
+                }
+              }
             }}
             onError={() => {
               setLoadingId((curr) => (curr === site.id ? null : curr));
             }}
             sandbox={
-              target.activeMode === 'relay'
+              baseTarget.activeMode === 'relay'
                 ? 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads allow-presentation'
                 : undefined
             }
@@ -120,71 +146,31 @@ export function SiteViewport({
         );
       })}
 
-      {/* 1-tap full-tab launcher grid so closing a Custom Tab returns straight to all saved sites */}
+      {/* Minimal active-site view when in Browser Tab mode (no duplicated site list on main screen) */}
       {activeTarget.activeMode === 'tab' && (
-        <div className="absolute inset-0 z-20 overflow-y-auto bg-slate-50 p-4 sm:p-6">
-          <div className="max-w-3xl mx-auto space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {sites.map((site) => {
-                const isSelected = site.id === activeSite.id;
-                const siteTarget = resolveSiteFrameTarget(site.url, site.mode);
-                const isTab = siteTarget.activeMode === 'tab';
-
-                const inner = (
-                  <>
-                    <SiteFavicon url={site.url} name={site.name} size="md" />
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm truncate ${
-                          isSelected
-                            ? 'font-semibold text-blue-700'
-                            : 'font-medium text-slate-900'
-                        }`}
-                      >
-                        {site.name}
-                      </p>
-                      <p className="text-xs font-mono text-slate-500 truncate mt-0.5">
-                        {getDisplayHost(site.url)}
-                      </p>
-                    </div>
-                    <ExternalLink
-                      aria-hidden="true"
-                      className={`w-4 h-4 shrink-0 ${
-                        isSelected ? 'text-blue-600' : 'text-slate-400'
-                      }`}
-                    />
-                  </>
-                );
-
-                const baseClasses = `min-h-[68px] px-3.5 py-3 rounded-2xl border flex items-center gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                  isSelected
-                    ? 'bg-blue-50/70 border-blue-200'
-                    : 'bg-white border-slate-200 hover:bg-slate-100/70'
-                }`;
-
-                return isTab ? (
-                  <a
-                    key={site.id}
-                    href={site.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => onSelectSite(site.id)}
-                    className={baseClasses}
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  <button
-                    key={site.id}
-                    type="button"
-                    onClick={() => onSelectSite(site.id)}
-                    className={baseClasses}
-                  >
-                    {inner}
-                  </button>
-                );
-              })}
+        <div className="absolute inset-0 z-20 flex items-center justify-center p-6 bg-slate-50">
+          <div className="max-w-xs w-full text-center space-y-4">
+            <div className="flex flex-col items-center gap-2.5">
+              <SiteFavicon url={activeSite.url} name={activeSite.name} size="md" />
+              <div className="space-y-0.5 min-w-0 max-w-full">
+                <h1 className="text-base font-semibold text-slate-900 truncate">
+                  {activeSite.name}
+                </h1>
+                <p className="text-xs font-mono text-slate-500 truncate">
+                  {getDisplayHost(activeSite.url)}
+                </p>
+              </div>
             </div>
+
+            <a
+              href={activeSite.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[44px] px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+            >
+              <ExternalLink className="w-4 h-4" />
+              <span>Open {activeSite.name}</span>
+            </a>
           </div>
         </div>
       )}
