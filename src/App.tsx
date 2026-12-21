@@ -1,27 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   ExternalLink,
+  Eye,
   Globe,
   History,
-  Menu,
   MoreVertical,
+  Pencil,
   RotateCw,
   Shield,
 } from 'lucide-react';
+import { EditSitesView } from './components/EditSitesView';
 import { HistorySheet } from './components/HistorySheet';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { SiteDrawer } from './components/SiteDrawer';
 import { SiteFavicon } from './components/SiteFavicon';
 import { SiteViewport } from './components/SiteViewport';
+import { ViewSitesGrid } from './components/ViewSitesGrid';
 import type { FrameMode, HistoryEntry, SiteItem } from './types';
-import { DEFAULT_SITES, getDisplayHost, resolveSiteFrameTarget } from './utils/url';
+import { DEFAULT_SITES, resolveSiteFrameTarget } from './utils/url';
 
 const STORAGE_SITES_KEY = 'webdock_saved_sites_v1';
-const STORAGE_ACTIVE_KEY = 'webdock_active_site_v1';
 const STORAGE_HISTORY_KEY = 'webdock_history_v1';
 const MAX_MOUNTED_FRAMES = 8;
 const MAX_HISTORY_ITEMS = 30;
+
+type AppScreen = 'view' | 'edit';
+
+interface NavHistoryState {
+  wdNav: true;
+  screen: AppScreen;
+  openSiteId: string | null;
+  historyOpen: boolean;
+}
 
 function loadInitialSites(): SiteItem[] {
   try {
@@ -43,18 +54,6 @@ function loadInitialSites(): SiteItem[] {
     // Ignore storage read errors
   }
   return DEFAULT_SITES;
-}
-
-function loadInitialActiveId(sites: SiteItem[]): string | null {
-  try {
-    const savedId = localStorage.getItem(STORAGE_ACTIVE_KEY);
-    if (savedId && sites.some((s) => s.id === savedId)) {
-      return savedId;
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  return sites[0]?.id ?? null;
 }
 
 function loadInitialHistory(): HistoryEntry[] {
@@ -80,27 +79,28 @@ function loadInitialHistory(): HistoryEntry[] {
   return [];
 }
 
+function isNavState(value: unknown): value is NavHistoryState {
+  return Boolean(
+    value &&
+      typeof value === 'object' &&
+      (value as NavHistoryState).wdNav === true
+  );
+}
+
 export default function App() {
   const [sites, setSites] = useState<SiteItem[]>(loadInitialSites);
-  const [activeSiteId, setActiveSiteId] = useState<string | null>(() =>
-    loadInitialActiveId(loadInitialSites())
-  );
-  const [mountedIds, setMountedIds] = useState<string[]>(() => {
-    const initialSites = loadInitialSites();
-    const initialActive = loadInitialActiveId(initialSites);
-    return initialActive ? [initialActive] : [];
-  });
+  const [screen, setScreen] = useState<AppScreen>('view');
+  const [openSiteId, setOpenSiteId] = useState<string | null>(null);
+  const [mountedIds, setMountedIds] = useState<string[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>(loadInitialHistory);
-  const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
-  );
-  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [reloadTokens, setReloadTokens] = useState<Record<string, number>>({});
-  const [focusInputSignal, setFocusInputSignal] = useState(0);
   const [liveExternalUrl, setLiveExternalUrl] = useState<string | null>(null);
+
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
+  // Persist sites and history locally
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_SITES_KEY, JSON.stringify(sites));
@@ -111,28 +111,101 @@ export default function App() {
 
   useEffect(() => {
     try {
-      if (activeSiteId) {
-        localStorage.setItem(STORAGE_ACTIVE_KEY, activeSiteId);
-      } else {
-        localStorage.removeItem(STORAGE_ACTIVE_KEY);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [activeSiteId]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(history));
     } catch {
       // Ignore storage quota errors
     }
   }, [history]);
 
+  // Seed initial History API entry so mobile Back button / edge swipe works inside WebDock
   useEffect(() => {
-    setLiveExternalUrl(null);
+    const initial: NavHistoryState = {
+      wdNav: true,
+      screen: 'view',
+      openSiteId: null,
+      historyOpen: false,
+    };
+    window.history.replaceState(initial, '');
+
+    const onPopState = (event: PopStateEvent) => {
+      setIsMoreMenuOpen(false);
+      if (isNavState(event.state)) {
+        setScreen(event.state.screen);
+        setOpenSiteId(event.state.openSiteId);
+        setIsHistoryOpen(event.state.historyOpen);
+      } else {
+        setScreen('view');
+        setOpenSiteId(null);
+        setIsHistoryOpen(false);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const pushNavState = useCallback(
+    (nextScreen: AppScreen, nextOpenSiteId: string | null, nextHistoryOpen: boolean) => {
+      const next: NavHistoryState = {
+        wdNav: true,
+        screen: nextScreen,
+        openSiteId: nextOpenSiteId,
+        historyOpen: nextHistoryOpen,
+      };
+      const curr = window.history.state;
+      if (
+        isNavState(curr) &&
+        curr.screen === next.screen &&
+        curr.openSiteId === next.openSiteId &&
+        curr.historyOpen === next.historyOpen
+      ) {
+        return;
+      }
+      window.history.pushState(next, '');
+    },
+    []
+  );
+
+  const navigateToView = useCallback(() => {
+    setScreen('view');
+    setOpenSiteId(null);
+    setIsHistoryOpen(false);
     setIsMoreMenuOpen(false);
-  }, [activeSiteId]);
+    setLiveExternalUrl(null);
+    pushNavState('view', null, false);
+  }, [pushNavState]);
+
+  const navigateToEdit = useCallback(() => {
+    setScreen('edit');
+    setOpenSiteId(null);
+    setIsHistoryOpen(false);
+    setIsMoreMenuOpen(false);
+    setLiveExternalUrl(null);
+    pushNavState('edit', null, false);
+  }, [pushNavState]);
+
+  const openHistorySheet = useCallback(() => {
+    setIsMoreMenuOpen(false);
+    setIsHistoryOpen(true);
+    pushNavState(screen, openSiteId, true);
+  }, [pushNavState, screen, openSiteId]);
+
+  const closeHistorySheet = useCallback(() => {
+    setIsHistoryOpen(false);
+    const curr = window.history.state;
+    if (isNavState(curr) && curr.historyOpen) {
+      window.history.back();
+    }
+  }, []);
+
+  const handleBackButton = useCallback(() => {
+    const curr = window.history.state;
+    if (isNavState(curr) && (curr.openSiteId || curr.screen !== 'view' || curr.historyOpen)) {
+      window.history.back();
+    } else {
+      navigateToView();
+    }
+  }, [navigateToView]);
 
   // Close the three-dot menu on outside click or Escape
   useEffect(() => {
@@ -153,7 +226,7 @@ export default function App() {
     };
   }, [isMoreMenuOpen]);
 
-  // Listen for safe navigation, scroll snapshot & fallback mode updates from relayed pages
+  // Listen for live navigation, scroll position & fallback mode messages from relayed pages
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
@@ -173,10 +246,10 @@ export default function App() {
           setLiveExternalUrl(nextUrl);
         }
 
-        if (activeSiteId) {
+        if (openSiteId) {
           setHistory((prev) =>
             prev.map((item) =>
-              item.siteId === activeSiteId
+              item.siteId === openSiteId
                 ? {
                     ...item,
                     lastUrl: nextUrl,
@@ -192,122 +265,163 @@ export default function App() {
             )
           );
         }
-      } else if (event.data.type === 'webdock:try-direct' && activeSiteId) {
+      } else if (event.data.type === 'webdock:try-direct' && openSiteId) {
         setSites((prev) =>
           prev.map((site) =>
-            site.id === activeSiteId ? { ...site, mode: 'direct' } : site
+            site.id === openSiteId ? { ...site, mode: 'direct' } : site
           )
         );
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [activeSiteId]);
+  }, [openSiteId]);
 
-  const recordHistoryVisit = useCallback((site: SiteItem, lastUrlOverride?: string) => {
-    const mode = resolveSiteFrameTarget(site.url, site.mode).activeMode;
-    setHistory((prev) => {
-      const existing = prev.find((entry) => entry.siteId === site.id);
-      const nextEntry: HistoryEntry = {
-        siteId: site.id,
-        name: site.name,
-        url: site.url,
-        lastUrl: lastUrlOverride || existing?.lastUrl || site.url,
-        mode,
-        visitedAt: Date.now(),
-      };
-      return [nextEntry, ...prev.filter((entry) => entry.siteId !== site.id)].slice(
-        0,
-        MAX_HISTORY_ITEMS
-      );
-    });
-  }, []);
+  const recordHistoryVisit = useCallback(
+    (site: SiteItem, lastUrlOverride?: string) => {
+      const mode = resolveSiteFrameTarget(site.url, site.mode).activeMode;
+      setHistory((prev) => {
+        const existing = prev.find((entry) => entry.siteId === site.id);
+        const nextEntry: HistoryEntry = {
+          siteId: site.id,
+          name: site.name,
+          url: site.url,
+          lastUrl: lastUrlOverride || existing?.lastUrl || site.url,
+          scrollY: existing?.scrollY,
+          mode,
+          visitedAt: Date.now(),
+        };
+        return [nextEntry, ...prev.filter((entry) => entry.siteId !== site.id)].slice(
+          0,
+          MAX_HISTORY_ITEMS
+        );
+      });
+    },
+    []
+  );
 
-  const activateSite = useCallback(
+  const handleOpenSite = useCallback(
     (id: string) => {
-      setActiveSiteId(id);
+      const site = sites.find((s) => s.id === id);
+      if (!site) return;
+
+      const { activeMode } = resolveSiteFrameTarget(site.url, site.mode);
+      recordHistoryVisit(site);
+
+      if (activeMode === 'tab') {
+        // Native anchor opens the external tab; keep WebDock cleanly on View
+        return;
+      }
+
+      setScreen('view');
+      setOpenSiteId(id);
+      setIsHistoryOpen(false);
+      setIsMoreMenuOpen(false);
+      setLiveExternalUrl(null);
       setMountedIds((prev) => {
         const without = prev.filter((item) => item !== id);
-        const next = [...without, id];
-        return next.slice(-MAX_MOUNTED_FRAMES);
+        return [...without, id].slice(-MAX_MOUNTED_FRAMES);
       });
-      const site = sites.find((s) => s.id === id);
-      if (site) {
-        recordHistoryVisit(site);
-      }
+      pushNavState('view', id, false);
     },
-    [sites, recordHistoryVisit]
+    [sites, recordHistoryVisit, pushNavState]
   );
 
   const handleResumeHistory = useCallback(
     (entry: HistoryEntry) => {
       const existingSite = sites.find((s) => s.id === entry.siteId);
-      if (existingSite) {
-        activateSite(existingSite.id);
-      } else {
-        // Re-add removed site cleanly if resumed from history
-        const restored: SiteItem = {
+      const targetSite =
+        existingSite ||
+        ({
           id: entry.siteId,
           name: entry.name,
           url: entry.url,
           mode: entry.mode,
           createdAt: Date.now(),
-        };
-        setSites((prev) => [...prev, restored]);
-        setActiveSiteId(restored.id);
-        setMountedIds((prev) => [...prev.filter((m) => m !== restored.id), restored.id].slice(-MAX_MOUNTED_FRAMES));
-        recordHistoryVisit(restored, entry.lastUrl);
+        } satisfies SiteItem);
+
+      if (!existingSite) {
+        setSites((prev) => [...prev, targetSite]);
+      }
+
+      recordHistoryVisit(targetSite, entry.lastUrl);
+
+      if (entry.mode === 'tab') {
+        closeHistorySheet();
+        return;
+      }
+
+      setScreen('view');
+      setOpenSiteId(targetSite.id);
+      setIsHistoryOpen(false);
+      setLiveExternalUrl(entry.lastUrl || null);
+      setMountedIds((prev) =>
+        [...prev.filter((m) => m !== targetSite.id), targetSite.id].slice(
+          -MAX_MOUNTED_FRAMES
+        )
+      );
+
+      const nextState: NavHistoryState = {
+        wdNav: true,
+        screen: 'view',
+        openSiteId: targetSite.id,
+        historyOpen: false,
+      };
+      const curr = window.history.state;
+      if (isNavState(curr) && curr.historyOpen) {
+        window.history.replaceState(nextState, '');
+      } else {
+        pushNavState('view', targetSite.id, false);
       }
     },
-    [sites, activateSite, recordHistoryVisit]
+    [sites, recordHistoryVisit, closeHistorySheet, pushNavState]
   );
 
-  const handleRemoveHistoryEntry = useCallback((siteId: string) => {
-    setHistory((prev) => prev.filter((item) => item.siteId !== siteId));
-  }, []);
-
-  const handleClearHistory = useCallback(() => {
-    setHistory([]);
-  }, []);
-
   const handleAddSite = useCallback(
-    (name: string, url: string) => {
+    (name: string, url: string, mode: FrameMode) => {
       const newSite: SiteItem = {
         id: `site-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name,
         url,
+        mode,
         createdAt: Date.now(),
       };
       setSites((prev) => [...prev, newSite]);
-      setActiveSiteId(newSite.id);
-      setMountedIds((prev) => [...prev.filter((m) => m !== newSite.id), newSite.id].slice(-MAX_MOUNTED_FRAMES));
-      recordHistoryVisit(newSite);
-      if (window.innerWidth < 1024) {
-        setIsDrawerOpen(false);
-      }
     },
-    [recordHistoryVisit]
+    []
+  );
+
+  const handleUpdateSite = useCallback(
+    (id: string, name: string, url: string, mode: FrameMode) => {
+      setSites((prev) =>
+        prev.map((site) => (site.id === id ? { ...site, name, url, mode } : site))
+      );
+      setHistory((prev) =>
+        prev.map((entry) =>
+          entry.siteId === id
+            ? {
+                ...entry,
+                name,
+                url,
+                lastUrl: entry.url === url ? entry.lastUrl : url,
+                mode,
+              }
+            : entry
+        )
+      );
+    },
+    []
   );
 
   const handleDeleteSite = useCallback(
     (id: string) => {
-      const index = sites.findIndex((s) => s.id === id);
-      if (index === -1) return;
-
-      const nextSites = sites.filter((s) => s.id !== id);
-      setSites(nextSites);
+      setSites((prev) => prev.filter((s) => s.id !== id));
       setMountedIds((prev) => prev.filter((m) => m !== id));
-
-      if (activeSiteId === id) {
-        const fallback = nextSites[index] || nextSites[index - 1] || nextSites[0] || null;
-        if (fallback) {
-          activateSite(fallback.id);
-        } else {
-          setActiveSiteId(null);
-        }
+      if (openSiteId === id) {
+        setOpenSiteId(null);
       }
     },
-    [sites, activeSiteId, activateSite]
+    [openSiteId]
   );
 
   const handleSwitchMode = useCallback((siteId: string, nextMode: FrameMode) => {
@@ -320,20 +434,19 @@ export default function App() {
       )
     );
     setIsMoreMenuOpen(false);
-  }, []);
+    if (nextMode === 'tab') {
+      setOpenSiteId(null);
+      pushNavState('view', null, false);
+    }
+  }, [pushNavState]);
 
   const handleReloadActive = () => {
-    if (!activeSiteId) return;
+    if (!openSiteId) return;
     setReloadTokens((prev) => ({
       ...prev,
-      [activeSiteId]: (prev[activeSiteId] || 0) + 1,
+      [openSiteId]: (prev[openSiteId] || 0) + 1,
     }));
     setIsMoreMenuOpen(false);
-  };
-
-  const handleOpenDrawerToAdd = () => {
-    setIsDrawerOpen(true);
-    setFocusInputSignal((n) => n + 1);
   };
 
   const resumeUrls: Record<string, string> = {};
@@ -345,11 +458,11 @@ export default function App() {
     }
   }
 
-  const activeSite = sites.find((s) => s.id === activeSiteId) ?? null;
-  const activeMode = activeSite
-    ? resolveSiteFrameTarget(activeSite.url, activeSite.mode).activeMode
+  const openSite = openSiteId ? sites.find((s) => s.id === openSiteId) ?? null : null;
+  const openMode = openSite
+    ? resolveSiteFrameTarget(openSite.url, openSite.mode).activeMode
     : 'relay';
-  const externalHref = liveExternalUrl || activeSite?.url || '#';
+  const externalHref = liveExternalUrl || openSite?.url || '#';
 
   const modeOptions: Array<{ mode: FrameMode; label: string; icon: typeof ExternalLink }> = [
     { mode: 'tab', label: 'Browser Tab', icon: ExternalLink },
@@ -357,159 +470,176 @@ export default function App() {
     { mode: 'direct', label: 'Direct Embed', icon: Globe },
   ];
 
+  const isViewActive = screen === 'view' && !openSite;
+  const isEditActive = screen === 'edit';
+
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-slate-50 text-slate-900 overflow-hidden">
-      {/* Compact Top App Bar (52px height) */}
-      <header className="shrink-0 h-13 bg-white border-b border-slate-200 px-2 sm:px-3 flex items-center justify-between gap-2 z-30">
-        {/* Left: Three-Line Menu Button + Active Site Identity */}
+      {/* Clean Top Nav with View & Edit icons */}
+      <header className="shrink-0 h-13 bg-white border-b border-slate-200 px-2.5 sm:px-4 flex items-center justify-between gap-2 z-30">
+        {/* Left: Back arrow (when inside a site) or Brand */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={() => setIsDrawerOpen((open) => !open)}
-            aria-label={isDrawerOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={isDrawerOpen}
-            className="min-h-[44px] min-w-[44px] shrink-0 inline-flex items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          {activeSite ? (
-            <div className="flex items-center gap-2.5 min-w-0">
-              <SiteFavicon url={activeSite.url} name={activeSite.name} size="sm" />
-              <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-sm font-semibold text-slate-900 truncate">
-                  {activeSite.name}
-                </span>
-                <span className="hidden sm:inline text-xs text-slate-500 font-mono truncate">
-                  {getDisplayHost(externalHref)}
-                </span>
-              </div>
-            </div>
+          {openSite ? (
+            <>
+              <button
+                type="button"
+                onClick={handleBackButton}
+                aria-label="Back to sites"
+                title="Back"
+                className="min-h-[44px] min-w-[44px] -ml-1 shrink-0 inline-flex items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <SiteFavicon url={openSite.url} name={openSite.name} size="sm" />
+              <span className="text-sm font-semibold text-slate-900 truncate">
+                {openSite.name}
+              </span>
+            </>
           ) : (
-            <span className="text-sm font-semibold text-slate-900 whitespace-nowrap">
+            <span className="text-base font-bold tracking-tight text-slate-900 px-1 whitespace-nowrap">
               WebDock
             </span>
           )}
         </div>
 
-        {/* Right: Quick Open Tab + Three-Dot Menu */}
+        {/* Right: View + Edit icons (plus site options when a framed site is open) */}
         <div className="flex items-center gap-1 shrink-0">
           <PWAInstallButton />
-          {activeSite && (
-            <>
-              <a
-                href={externalHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Open ${activeSite.name} in browser tab`}
-                title="Open in browser tab"
-                className="min-h-[38px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+
+          <button
+            type="button"
+            onClick={navigateToView}
+            aria-label="View saved sites"
+            aria-current={isViewActive ? 'page' : undefined}
+            title="View"
+            className={`min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              isViewActive
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Eye className="w-4 h-4 shrink-0" />
+            <span>View</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={navigateToEdit}
+            aria-label="Edit and add websites"
+            aria-current={isEditActive ? 'page' : undefined}
+            title="Edit"
+            className={`min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              isEditActive
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Pencil className="w-4 h-4 shrink-0" />
+            <span>Edit</span>
+          </button>
+
+          {openSite && (
+            <div className="relative" ref={moreMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsMoreMenuOpen((open) => !open)}
+                aria-label="Site options"
+                aria-expanded={isMoreMenuOpen}
+                aria-haspopup="menu"
+                title="Site options"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Open Tab</span>
-              </a>
+                <MoreVertical className="w-5 h-5" />
+              </button>
 
-              <div className="relative" ref={moreMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setIsMoreMenuOpen((open) => !open)}
-                  aria-label="Site options"
-                  aria-expanded={isMoreMenuOpen}
-                  aria-haspopup="menu"
-                  title="Site options"
-                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              {isMoreMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-2xl shadow-lg py-1.5 z-50"
                 >
-                  <MoreVertical className="w-5 h-5" />
-                </button>
-
-                {isMoreMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-2xl shadow-lg py-1.5 z-50"
-                  >
-                    <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                      Open Mode
-                    </div>
-                    {modeOptions.map(({ mode, label, icon: Icon }) => {
-                      const selected = activeMode === mode;
-                      return (
-                        <button
-                          key={mode}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={selected}
-                          onClick={() => handleSwitchMode(activeSite.id, mode)}
-                          className={`w-full px-3 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${
-                            selected
-                              ? 'bg-blue-50 text-blue-700 font-medium'
-                              : 'text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2.5">
-                            <Icon className="w-4 h-4 shrink-0" />
-                            <span>{label}</span>
-                          </span>
-                          {selected && <Check className="w-4 h-4 shrink-0" />}
-                        </button>
-                      );
-                    })}
-
-                    <div className="my-1.5 border-t border-slate-100" />
-
-                    {activeMode !== 'tab' && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleReloadActive}
-                        className="w-full px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-                      >
-                        <RotateCw className="w-4 h-4 shrink-0" />
-                        <span>Reload Page</span>
-                      </button>
-                    )}
-
-                    <a
-                      href={externalHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      role="menuitem"
-                      onClick={() => setIsMoreMenuOpen(false)}
-                      className="w-full px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-                    >
-                      <ExternalLink className="w-4 h-4 shrink-0" />
-                      <span>Open in New Tab</span>
-                    </a>
+                  <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Open Mode
                   </div>
-                )}
-              </div>
-            </>
+                  {modeOptions.map(({ mode, label, icon: Icon }) => {
+                    const selected = openMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => handleSwitchMode(openSite.id, mode)}
+                        className={`w-full px-3 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${
+                          selected
+                            ? 'bg-blue-50 text-blue-700 font-medium'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span>{label}</span>
+                        </span>
+                        {selected && <Check className="w-4 h-4 shrink-0" />}
+                      </button>
+                    );
+                  })}
+
+                  <div className="my-1.5 border-t border-slate-100" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleReloadActive}
+                    className="w-full px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                  >
+                    <RotateCw className="w-4 h-4 shrink-0" />
+                    <span>Reload Page</span>
+                  </button>
+
+                  <a
+                    href={externalHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    role="menuitem"
+                    onClick={() => setIsMoreMenuOpen(false)}
+                    className="w-full px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                    <span>Open in New Tab</span>
+                  </a>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </header>
 
-      {/* Main Body: Vertical Drawer + Embedded Site Viewport */}
-      <div className="flex-1 flex min-h-0 relative overflow-hidden">
-        <SiteDrawer
-          isOpen={isDrawerOpen}
-          onClose={() => setIsDrawerOpen(false)}
-          sites={sites}
-          activeSiteId={activeSiteId}
-          onSelectSite={activateSite}
-          onAddSite={handleAddSite}
-          onDeleteSite={handleDeleteSite}
-          focusInputSignal={focusInputSignal}
-        />
+      {/* Main Content Area: View Grid, Edit Panel, and Live Keep-Alive Frames */}
+      <main className="flex-1 flex min-h-0 relative overflow-hidden">
+        {screen === 'edit' ? (
+          <EditSitesView
+            sites={sites}
+            onAddSite={handleAddSite}
+            onUpdateSite={handleUpdateSite}
+            onDeleteSite={handleDeleteSite}
+          />
+        ) : (
+          <ViewSitesGrid
+            sites={sites}
+            onOpenSite={handleOpenSite}
+            onGoToEdit={navigateToEdit}
+          />
+        )}
 
         <SiteViewport
           sites={sites}
           mountedIds={mountedIds}
-          activeSiteId={activeSiteId}
+          openSiteId={openSiteId}
           reloadTokens={reloadTokens}
           resumeUrls={resumeUrls}
           resumeScrolls={resumeScrolls}
-          onOpenDrawer={handleOpenDrawerToAdd}
         />
-      </div>
+      </main>
 
       {/* Bottom History / Recent Switcher Bar */}
       <nav
@@ -519,7 +649,7 @@ export default function App() {
         <div className="h-12 px-4 flex items-center justify-center">
           <button
             type="button"
-            onClick={() => setIsHistoryOpen(true)}
+            onClick={openHistorySheet}
             aria-label={`Open recent sites history (${history.length})`}
             className="min-h-[44px] px-5 inline-flex items-center justify-center gap-2 rounded-xl text-sm font-medium text-slate-700 hover:text-blue-700 hover:bg-blue-50/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
@@ -536,13 +666,15 @@ export default function App() {
 
       <HistorySheet
         isOpen={isHistoryOpen}
-        onClose={() => setIsHistoryOpen(false)}
+        onClose={closeHistorySheet}
         entries={history}
-        activeSiteId={activeSiteId}
+        activeSiteId={openSiteId}
         mountedIds={mountedIds}
         onResumeEntry={handleResumeHistory}
-        onRemoveEntry={handleRemoveHistoryEntry}
-        onClearHistory={handleClearHistory}
+        onRemoveEntry={(siteId) =>
+          setHistory((prev) => prev.filter((item) => item.siteId !== siteId))
+        }
+        onClearHistory={() => setHistory([])}
       />
     </div>
   );

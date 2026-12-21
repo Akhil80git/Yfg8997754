@@ -184,10 +184,7 @@ export function HistorySheet({
                       href={targetHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => {
-                        onResumeEntry(entry);
-                        onClose();
-                      }}
+                      onClick={() => onResumeEntry(entry)}
                       className="flex-1 min-w-0 min-h-[64px] flex items-center gap-3 pl-3 pr-1 py-2.5 text-left rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
                       {cardBody}
@@ -195,10 +192,7 @@ export function HistorySheet({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        onResumeEntry(entry);
-                        onClose();
-                      }}
+                      onClick={() => onResumeEntry(entry)}
                       className="flex-1 min-w-0 min-h-[64px] flex items-center gap-3 pl-3 pr-1 py-2.5 text-left rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
                       {cardBody}
