@@ -33,6 +33,7 @@ interface NavHistoryState {
   wdNav: true;
   screen: AppScreen;
   openSiteId: string | null;
+  recentsOpen?: boolean;
 }
 
 function loadInitialSites(): SiteItem[] {
@@ -94,6 +95,7 @@ export default function App() {
   const [openSiteId, setOpenSiteId] = useState<string | null>(null);
   const [mountedIds, setMountedIds] = useState<string[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>(loadInitialHistory);
+  const [isRecentsOpen, setIsRecentsOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [reloadTokens, setReloadTokens] = useState<Record<string, number>>({});
   const [liveExternalUrl, setLiveExternalUrl] = useState<string | null>(null);
@@ -123,6 +125,7 @@ export default function App() {
       wdNav: true,
       screen: 'view',
       openSiteId: null,
+      recentsOpen: false,
     };
     window.history.replaceState(initial, '');
 
@@ -131,9 +134,11 @@ export default function App() {
       if (isNavState(event.state)) {
         setScreen(event.state.screen);
         setOpenSiteId(event.state.openSiteId);
+        setIsRecentsOpen(Boolean(event.state.recentsOpen));
       } else {
         setScreen('view');
         setOpenSiteId(null);
+        setIsRecentsOpen(false);
       }
     };
 
@@ -142,17 +147,19 @@ export default function App() {
   }, []);
 
   const pushNavState = useCallback(
-    (nextScreen: AppScreen, nextOpenSiteId: string | null) => {
+    (nextScreen: AppScreen, nextOpenSiteId: string | null, nextRecentsOpen = false) => {
       const next: NavHistoryState = {
         wdNav: true,
         screen: nextScreen,
         openSiteId: nextOpenSiteId,
+        recentsOpen: nextRecentsOpen,
       };
       const curr = window.history.state;
       if (
         isNavState(curr) &&
         curr.screen === next.screen &&
-        curr.openSiteId === next.openSiteId
+        curr.openSiteId === next.openSiteId &&
+        Boolean(curr.recentsOpen) === nextRecentsOpen
       ) {
         return;
       }
@@ -164,22 +171,38 @@ export default function App() {
   const navigateToView = useCallback(() => {
     setScreen('view');
     setOpenSiteId(null);
+    setIsRecentsOpen(false);
     setIsMoreMenuOpen(false);
     setLiveExternalUrl(null);
-    pushNavState('view', null);
+    pushNavState('view', null, false);
   }, [pushNavState]);
 
   const navigateToEdit = useCallback(() => {
     setScreen('edit');
     setOpenSiteId(null);
+    setIsRecentsOpen(false);
     setIsMoreMenuOpen(false);
     setLiveExternalUrl(null);
-    pushNavState('edit', null);
+    pushNavState('edit', null, false);
   }, [pushNavState]);
+
+  const openRecentsCarousel = useCallback(() => {
+    setIsMoreMenuOpen(false);
+    setIsRecentsOpen(true);
+    pushNavState(screen, openSiteId, true);
+  }, [pushNavState, screen, openSiteId]);
+
+  const closeRecentsCarousel = useCallback(() => {
+    setIsRecentsOpen(false);
+    const curr = window.history.state;
+    if (isNavState(curr) && curr.recentsOpen) {
+      window.history.back();
+    }
+  }, []);
 
   const handleBackButton = useCallback(() => {
     const curr = window.history.state;
-    if (isNavState(curr) && (curr.openSiteId || curr.screen !== 'view')) {
+    if (isNavState(curr) && (curr.openSiteId || curr.screen !== 'view' || curr.recentsOpen)) {
       window.history.back();
     } else {
       navigateToView();
@@ -226,6 +249,31 @@ export default function App() {
         }
 
         if (openSiteId) {
+          const nextPct =
+            typeof event.data.scrollPct === 'number' && Number.isFinite(event.data.scrollPct)
+              ? Math.min(100, Math.max(0, Math.round(event.data.scrollPct)))
+              : undefined;
+          const nextTitle =
+            typeof event.data.pageTitle === 'string' && event.data.pageTitle.trim()
+              ? event.data.pageTitle.trim().slice(0, 120)
+              : undefined;
+          const nextHeading =
+            typeof event.data.previewHeading === 'string' && event.data.previewHeading.trim()
+              ? event.data.previewHeading.trim().slice(0, 120)
+              : undefined;
+          const nextSnippet =
+            typeof event.data.previewSnippet === 'string' && event.data.previewSnippet.trim()
+              ? event.data.previewSnippet.trim().slice(0, 260)
+              : undefined;
+          const nextBg =
+            typeof event.data.previewBg === 'string' && event.data.previewBg.trim()
+              ? event.data.previewBg.trim().slice(0, 60)
+              : undefined;
+          const nextText =
+            typeof event.data.previewText === 'string' && event.data.previewText.trim()
+              ? event.data.previewText.trim().slice(0, 60)
+              : undefined;
+
           setHistory((prev) =>
             prev.map((item) =>
               item.siteId === openSiteId
@@ -238,6 +286,19 @@ export default function App() {
                         : item.lastUrl === nextUrl
                           ? item.scrollY
                           : 0,
+                    scrollPct:
+                      nextPct !== undefined
+                        ? nextPct
+                        : item.lastUrl === nextUrl
+                          ? item.scrollPct
+                          : 0,
+                    pageTitle: nextTitle || (item.lastUrl === nextUrl ? item.pageTitle : undefined),
+                    previewHeading:
+                      nextHeading || (item.lastUrl === nextUrl ? item.previewHeading : undefined),
+                    previewSnippet:
+                      nextSnippet || (item.lastUrl === nextUrl ? item.previewSnippet : undefined),
+                    previewBg: nextBg || (item.lastUrl === nextUrl ? item.previewBg : undefined),
+                    previewText: nextText || (item.lastUrl === nextUrl ? item.previewText : undefined),
                     visitedAt: Date.now(),
                   }
                 : item
@@ -332,11 +393,15 @@ export default function App() {
       );
 
       if (entry.mode === 'tab') {
+        if (isRecentsOpen) {
+          closeRecentsCarousel();
+        }
         return;
       }
 
       setScreen('view');
       setOpenSiteId(targetSite.id);
+      setIsRecentsOpen(false);
       setIsMoreMenuOpen(false);
       setLiveExternalUrl(entry.lastUrl || null);
       setMountedIds((prev) =>
@@ -344,9 +409,23 @@ export default function App() {
           ? prev
           : [...prev, targetSite.id].slice(-MAX_MOUNTED_FRAMES)
       );
-      pushNavState('view', targetSite.id);
+
+      const curr = window.history.state;
+      if (isNavState(curr) && curr.recentsOpen) {
+        window.history.replaceState(
+          {
+            wdNav: true,
+            screen: 'view',
+            openSiteId: targetSite.id,
+            recentsOpen: false,
+          } satisfies NavHistoryState,
+          ''
+        );
+      } else {
+        pushNavState('view', targetSite.id, false);
+      }
     },
-    [sites, pushNavState]
+    [sites, isRecentsOpen, closeRecentsCarousel, pushNavState]
   );
 
   const handleRemoveHistoryEntry = useCallback(
@@ -595,7 +674,7 @@ export default function App() {
             aria-label="Edit and add websites"
             aria-current={isEditActive ? 'page' : undefined}
             title="Edit"
-            className={`min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            className={`min-h-[40px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
               isEditActive
                 ? 'bg-blue-50 text-blue-700'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -603,6 +682,18 @@ export default function App() {
           >
             <Pencil className="w-4 h-4 shrink-0" />
             <span>Edit</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openRecentsCarousel}
+            aria-label={`Open tabs switcher (${history.length})`}
+            title="Open Tabs"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 hover:text-blue-700 hover:bg-slate-100 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            <span className="w-[22px] h-[22px] rounded-md border-[1.75px] border-current inline-flex items-center justify-center text-[11px] font-bold leading-none tabular-nums">
+              {history.length > 99 ? '99' : history.length}
+            </span>
           </button>
 
           {openSite && (
@@ -747,11 +838,17 @@ export default function App() {
 
         <SiteViewport
           sites={sites}
+          history={history}
           mountedIds={mountedIds}
           openSiteId={openSiteId}
+          isRecentsOpen={isRecentsOpen}
           reloadTokens={reloadTokens}
           resumeUrls={resumeUrls}
           resumeScrolls={resumeScrolls}
+          onSelectHistoryEntry={handleResumeHistory}
+          onRemoveHistoryEntry={handleRemoveHistoryEntry}
+          onClearHistory={handleClearHistory}
+          onCloseRecents={closeRecentsCarousel}
         />
       </main>
     </div>

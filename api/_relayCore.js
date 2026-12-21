@@ -465,13 +465,95 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
     }
   }
 
+  function cleanText(raw, maxLen){
+    if (!raw) return "";
+    return String(raw).replace(/\\s+/g, " ").trim().slice(0, maxLen);
+  }
+
+  function isTransparentColor(c){
+    return !c || c === "transparent" || c === "rgba(0, 0, 0, 0)";
+  }
+
+  function captureViewSnapshot(){
+    var y = Math.round(window.scrollY || window.pageYOffset || 0);
+    var docEl = document.documentElement;
+    var body = document.body;
+    var maxScroll = Math.max(0, Math.max((body && body.scrollHeight) || 0, (docEl && docEl.scrollHeight) || 0) - window.innerHeight);
+    var scrollPct = maxScroll > 0 ? Math.min(100, Math.max(0, Math.round((y / maxScroll) * 100))) : 0;
+
+    var bg = "";
+    var fg = "";
+    try {
+      if (body) {
+        var bStyle = window.getComputedStyle(body);
+        bg = bStyle.backgroundColor || "";
+        fg = bStyle.color || "";
+      }
+      if (isTransparentColor(bg) && docEl) {
+        var dStyle = window.getComputedStyle(docEl);
+        bg = dStyle.backgroundColor || "";
+        if (!fg) fg = dStyle.color || "";
+      }
+    } catch (e) {}
+
+    var heading = "";
+    var snippetParts = [];
+    try {
+      var vh = window.innerHeight || 700;
+      var heads = document.querySelectorAll("h1, h2, h3");
+      for (var i = 0; i < heads.length && i < 60; i++) {
+        var h = heads[i];
+        var r = h.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > 0 && r.top < vh * 0.8) {
+          var t = cleanText(h.innerText || h.textContent, 110);
+          if (t.length >= 2) { heading = t; break; }
+        }
+      }
+      if (!heading) {
+        var firstH = document.querySelector("h1, h2");
+        if (firstH) heading = cleanText(firstH.innerText || firstH.textContent, 110);
+      }
+
+      var blocks = document.querySelectorAll("main p, article p, p, li, pre");
+      var totalLen = 0;
+      for (var j = 0; j < blocks.length && j < 120 && totalLen < 260; j++) {
+        var el = blocks[j];
+        var br = el.getBoundingClientRect();
+        if (br.height < 8 || br.bottom < 0 || br.top > vh) continue;
+        var bt = cleanText(el.innerText || el.textContent, 160);
+        if (bt.length < 18) continue;
+        if (bt === heading) continue;
+        snippetParts.push(bt);
+        totalLen += bt.length;
+        if (snippetParts.length >= 3) break;
+      }
+    } catch (e) {}
+
+    return {
+      scrollY: y,
+      scrollPct: scrollPct,
+      pageTitle: cleanText(document.title, 120),
+      previewHeading: heading,
+      previewSnippet: snippetParts.join(" ").slice(0, 260),
+      previewBg: isTransparentColor(bg) ? "" : bg,
+      previewText: isTransparentColor(fg) ? "" : fg
+    };
+  }
+
   function notifyParent(urlStr){
     try {
+      var snap = captureViewSnapshot();
       window.parent.postMessage({
         type: "webdock:location",
         url: urlStr,
         origin: TARGET_ORIGIN,
-        scrollY: Math.round(window.scrollY || window.pageYOffset || 0)
+        scrollY: snap.scrollY,
+        scrollPct: snap.scrollPct,
+        pageTitle: snap.pageTitle,
+        previewHeading: snap.previewHeading,
+        previewSnippet: snap.previewSnippet,
+        previewBg: snap.previewBg,
+        previewText: snap.previewText
       }, APP_ORIGIN);
     } catch (e) {}
   }
@@ -479,14 +561,25 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
   var scrollTimer = null;
   function sendScrollSnapshot(){
     try {
+      var snap = captureViewSnapshot();
       window.parent.postMessage({
         type: "webdock:scroll",
         url: currentVirtualHref(),
         origin: TARGET_ORIGIN,
-        scrollY: Math.round(window.scrollY || window.pageYOffset || 0)
+        scrollY: snap.scrollY,
+        scrollPct: snap.scrollPct,
+        pageTitle: snap.pageTitle,
+        previewHeading: snap.previewHeading,
+        previewSnippet: snap.previewSnippet,
+        previewBg: snap.previewBg,
+        previewText: snap.previewText
       }, APP_ORIGIN);
     } catch (e) {}
   }
+
+  window.addEventListener("load", function(){
+    setTimeout(sendScrollSnapshot, 250);
+  });
 
   window.addEventListener("scroll", function(){
     if (scrollTimer) return;

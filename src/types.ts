@@ -16,6 +16,12 @@ export interface HistoryEntry {
   url: string;
   lastUrl: string;
   scrollY?: number;
+  scrollPct?: number;
+  pageTitle?: string;
+  previewHeading?: string;
+  previewSnippet?: string;
+  previewBg?: string;
+  previewText?: string;
   mode: FrameMode;
   visitedAt: number;
 }
