@@ -1051,6 +1051,7 @@ export default function App() {
           onSelectHistoryEntry={handleResumeHistory}
           onRemoveHistoryEntry={handleRemoveHistoryEntry}
           onClearHistory={handleClearHistory}
+          onOpenRecents={openRecentsCarousel}
           onCloseRecents={closeRecentsCarousel}
         />
       </main>

@@ -16,6 +16,7 @@ interface SiteViewportProps {
   onSelectHistoryEntry: (entry: HistoryEntry) => void;
   onRemoveHistoryEntry: (siteId: string) => void;
   onClearHistory: () => void;
+  onOpenRecents: () => void;
   onCloseRecents: () => void;
 }
 
@@ -71,6 +72,7 @@ export function SiteViewport({
   onSelectHistoryEntry,
   onRemoveHistoryEntry,
   onClearHistory,
+  onOpenRecents,
   onCloseRecents,
 }: SiteViewportProps) {
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -98,6 +100,7 @@ export function SiteViewport({
     moved: boolean;
     dy: number;
   } | null>(null);
+  const handleSwipeRef = useRef<{ startY: number; triggered: boolean } | null>(null);
 
   useEffect(() => {
     if (!openSiteId) {
@@ -668,6 +671,44 @@ export function SiteViewport({
             </button>
           )}
         </div>
+      )}
+
+      {/* Bottom Center Transparent 2-Line Handle (visible whenever a site is open) */}
+      {!isRecentsOpen && openSiteId && (
+        <button
+          type="button"
+          onClick={onOpenRecents}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            handleSwipeRef.current = { startY: e.clientY, triggered: false };
+          }}
+          onPointerMove={(e) => {
+            const swipe = handleSwipeRef.current;
+            if (!swipe || swipe.triggered) return;
+            if (e.clientY - swipe.startY < -24) {
+              swipe.triggered = true;
+              onOpenRecents();
+            }
+          }}
+          onPointerUp={() => {
+            handleSwipeRef.current = null;
+          }}
+          onPointerCancel={() => {
+            handleSwipeRef.current = null;
+          }}
+          aria-label="Open tabs switcher"
+          title="Open tabs"
+          className="absolute bottom-[max(4px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 px-4 py-2 bg-transparent border-0 flex flex-col items-center justify-center gap-[4px] select-none touch-none opacity-85 hover:opacity-100 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 rounded-lg"
+        >
+          <span
+            aria-hidden="true"
+            className="block w-9 h-[3px] rounded-full bg-sky-200/80 shadow-[0_1px_4px_rgba(8,47,73,0.45)]"
+          />
+          <span
+            aria-hidden="true"
+            className="block w-5 h-[3px] rounded-full bg-cyan-200/75 shadow-[0_1px_4px_rgba(8,47,73,0.45)]"
+          />
+        </button>
       )}
     </div>
   );
