@@ -597,12 +597,16 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
   var lpStartAt = 0;
   var lpX = 0;
   var lpY = 0;
+  var lpScrollY = 0;
+  var lpScrollParent = null;
+  var lpScrollParentTop = 0;
   var lpTarget = null;
   var lpFired = false;
   var lpSuppressUntil = 0;
   var lpStyleReady = false;
   var LP_HOLD_MS = 380;
-  var LP_MOVE_PX = 14;
+  var LP_MOVE_PX = 18;
+  var LP_EDGE_PX = 36;
 
   function ensureLpStyle(){
     if (lpStyleReady) return;
@@ -635,9 +639,31 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
       if (sel && sel.removeAllRanges) sel.removeAllRanges();
     } catch (e) {}
   }
+  function findScrollAncestor(el){
+    var node = el;
+    while (node && node !== document.body && node !== document.documentElement) {
+      try {
+        var cs = window.getComputedStyle(node);
+        if (
+          cs &&
+          (/(auto|scroll)/i.test(cs.overflowY || "") || /(auto|scroll)/i.test(cs.overflowX || "")) &&
+          (node.scrollHeight > node.clientHeight + 2 || node.scrollWidth > node.clientWidth + 2)
+        ) {
+          return node;
+        }
+      } catch (e) {}
+      node = node.parentElement;
+    }
+    return null;
+  }
+  function isEdgeTouch(x){
+    var w = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 400;
+    return x <= LP_EDGE_PX || x >= w - LP_EDGE_PX;
+  }
   function clearLp(unlockNow){
     if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
     lpTarget = null;
+    lpScrollParent = null;
     if (unlockNow && !lpFired) {
       setLpLock(false);
     } else if (lpFired) {
@@ -669,16 +695,50 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
     }
     return win === window ? window.parent : win;
   }
+  function triggerWebDockRecents(){
+    var called = false;
+    var win = window;
+    for (var depth = 0; depth < 6; depth++) {
+      if (!win.parent || win.parent === win) break;
+      var p = win.parent;
+      try {
+        if (typeof p.__webdockOpenRecents === "function") {
+          p.__webdockOpenRecents();
+          called = true;
+          break;
+        }
+      } catch (e) {
+        break;
+      }
+      win = p;
+    }
+    if (!called) {
+      try {
+        var destWin = findWebDockHost();
+        if (destWin && destWin !== window) {
+          destWin.postMessage({ type: "webdock:open-recents" }, APP_ORIGIN);
+        }
+      } catch (e) {}
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "webdock:open-recents" }, APP_ORIGIN);
+        }
+      } catch (e) {}
+    }
+  }
   function startLp(x, y, target){
     if (isEditableEl(target)) return;
     var now = Date.now();
     // Deduplicate touchstart + pointerdown firing for the same single touch
-    if (lpTimer && now - lpStartAt < 80) return;
+    if (lpTimer && now - lpStartAt < 100) return;
     if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
     lpStartAt = now;
     lpX = x;
     lpY = y;
+    lpScrollY = window.scrollY || window.pageYOffset || 0;
     lpTarget = target || null;
+    lpScrollParent = findScrollAncestor(target);
+    lpScrollParentTop = lpScrollParent ? lpScrollParent.scrollTop : 0;
     lpFired = false;
     setLpLock(true);
     lpTimer = setTimeout(function(){
@@ -687,11 +747,9 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
       lpSuppressUntil = Date.now() + 1200;
       clearSelectionNow();
       try {
-        var destWin = findWebDockHost();
-        if (destWin && destWin !== window) {
-          destWin.postMessage({ type: "webdock:open-recents" }, APP_ORIGIN);
-        }
+        if (navigator.vibrate) navigator.vibrate(22);
       } catch (e) {}
+      triggerWebDockRecents();
     }, LP_HOLD_MS);
   }
   function moveLp(x, y){
@@ -719,18 +777,22 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
   }, { passive: true, capture: true });
   window.addEventListener("touchend", function(){ clearLp(true); }, { passive: true, capture: true });
   window.addEventListener("pointerup", function(){ clearLp(true); }, { passive: true, capture: true });
-  window.addEventListener("touchcancel", function(){ clearLp(true); }, { passive: true, capture: true });
-  window.addEventListener("pointercancel", function(){ clearLp(true); }, { passive: true, capture: true });
+  window.addEventListener("touchcancel", function(){
+    // On Android Chrome, scrollable lists can fire spurious touchcancel on stationary holds.
+    // Still cancel immediately if the touch started near the left/right edge (OS Back gesture).
+    if (isEdgeTouch(lpX)) clearLp(true);
+  }, { passive: true, capture: true });
+  window.addEventListener("pointercancel", function(){
+    if (isEdgeTouch(lpX)) clearLp(true);
+  }, { passive: true, capture: true });
   window.addEventListener("scroll", function(ev){
     if (!lpTimer) return;
-    var t = ev.target;
-    if (
-      t === document ||
-      t === window ||
-      t === document.documentElement ||
-      t === document.body ||
-      (t && lpTarget && t.contains && t.contains(lpTarget))
-    ) {
+    var winY = window.scrollY || window.pageYOffset || 0;
+    if (Math.abs(winY - lpScrollY) > 4) {
+      clearLp(true);
+      return;
+    }
+    if (lpScrollParent && ev.target === lpScrollParent && Math.abs(lpScrollParent.scrollTop - lpScrollParentTop) > 4) {
       clearLp(true);
     }
   }, { passive: true, capture: true });

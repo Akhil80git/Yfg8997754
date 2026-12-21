@@ -192,6 +192,22 @@ export default function App() {
     pushNavState(screen, openSiteId, true);
   }, [pushNavState, screen, openSiteId]);
 
+  // Direct same-origin hook so Relay iframes can open Recents instantly & reliably
+  useEffect(() => {
+    const win = window as unknown as { __webdockOpenRecents?: () => void };
+    win.__webdockOpenRecents = () => {
+      try {
+        navigator.vibrate?.(22);
+      } catch {
+        // Ignore if vibrate is blocked
+      }
+      openRecentsCarousel();
+    };
+    return () => {
+      delete win.__webdockOpenRecents;
+    };
+  }, [openRecentsCarousel]);
+
   const closeRecentsCarousel = useCallback(() => {
     setIsRecentsOpen(false);
     const curr = window.history.state;
