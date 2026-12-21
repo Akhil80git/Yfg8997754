@@ -1,4 +1,5 @@
 export type FrameMode = 'tab' | 'relay' | 'direct';
+export type PreviewMode = 'mobile' | 'desktop';
 
 export interface SiteItem {
   id: string;
@@ -6,6 +7,7 @@ export interface SiteItem {
   url: string;
   createdAt: number;
   mode?: FrameMode;
+  previewMode?: PreviewMode;
 }
 
 export interface HistoryEntry {

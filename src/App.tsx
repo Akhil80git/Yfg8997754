@@ -5,10 +5,12 @@ import {
   ExternalLink,
   Eye,
   Globe,
+  Monitor,
   MoreVertical,
   Pencil,
   RotateCw,
   Shield,
+  Smartphone,
 } from 'lucide-react';
 import { EditSitesView } from './components/EditSitesView';
 import { HistoryNavBar } from './components/HistoryNavBar';
@@ -16,7 +18,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { SiteFavicon } from './components/SiteFavicon';
 import { SiteViewport } from './components/SiteViewport';
 import { ViewSitesGrid } from './components/ViewSitesGrid';
-import type { FrameMode, HistoryEntry, SiteItem } from './types';
+import type { FrameMode, HistoryEntry, PreviewMode, SiteItem } from './types';
 import { getComparableUrlKey } from './utils/githubImport';
 import { DEFAULT_SITES, resolveSiteFrameTarget } from './utils/url';
 
@@ -437,9 +439,17 @@ export default function App() {
   }, [openSiteId, screen, pushNavState]);
 
   const handleUpdateSite = useCallback(
-    (id: string, name: string, url: string, mode: FrameMode) => {
+    (
+      id: string,
+      name: string,
+      url: string,
+      mode: FrameMode,
+      previewMode: PreviewMode
+    ) => {
       setSites((prev) =>
-        prev.map((site) => (site.id === id ? { ...site, name, url, mode } : site))
+        prev.map((site) =>
+          site.id === id ? { ...site, name, url, mode, previewMode } : site
+        )
       );
       setHistory((prev) =>
         prev.map((entry) =>
@@ -484,6 +494,18 @@ export default function App() {
       pushNavState('view', null);
     }
   }, [pushNavState]);
+
+  const handleSwitchPreviewMode = useCallback(
+    (siteId: string, nextPreviewMode: PreviewMode) => {
+      setSites((prev) =>
+        prev.map((site) =>
+          site.id === siteId ? { ...site, previewMode: nextPreviewMode } : site
+        )
+      );
+      setIsMoreMenuOpen(false);
+    },
+    []
+  );
 
   const handleReloadActive = () => {
     if (!openSiteId) return;
@@ -614,6 +636,42 @@ export default function App() {
                         role="menuitemradio"
                         aria-checked={selected}
                         onClick={() => handleSwitchMode(openSite.id, mode)}
+                        className={`w-full px-3 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${
+                          selected
+                            ? 'bg-blue-50 text-blue-700 font-medium'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span>{label}</span>
+                        </span>
+                        {selected && <Check className="w-4 h-4 shrink-0" />}
+                      </button>
+                    );
+                  })}
+
+                  <div className="my-1.5 border-t border-slate-100" />
+
+                  <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    This Site Preview
+                  </div>
+                  {(
+                    [
+                      { value: 'mobile', label: 'Mobile', icon: Smartphone },
+                      { value: 'desktop', label: 'Desktop', icon: Monitor },
+                    ] as const
+                  ).map(({ value, label, icon: Icon }) => {
+                    const activePreview: PreviewMode =
+                      openSite.previewMode === 'desktop' ? 'desktop' : 'mobile';
+                    const selected = activePreview === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => handleSwitchPreviewMode(openSite.id, value)}
                         className={`w-full px-3 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${
                           selected
                             ? 'bg-blue-50 text-blue-700 font-medium'

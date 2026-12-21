@@ -3,14 +3,16 @@ import {
   Check,
   ExternalLink,
   Globe,
+  Monitor,
   Pencil,
   Plus,
   Search,
   Shield,
+  Smartphone,
   Trash2,
   X,
 } from 'lucide-react';
-import type { FrameMode, SiteItem } from '../types';
+import type { FrameMode, PreviewMode, SiteItem } from '../types';
 import { getDisplayHost, normalizeSiteUrl, resolveSiteFrameTarget } from '../utils/url';
 import { SiteFavicon } from './SiteFavicon';
 import { GitHubImportCard } from './GitHubImportCard';
@@ -21,7 +23,13 @@ interface EditSitesViewProps {
   onImportSites: (
     items: Array<{ name: string; url: string; mode: FrameMode }>
   ) => { added: number; skipped: number };
-  onUpdateSite: (id: string, name: string, url: string, mode: FrameMode) => void;
+  onUpdateSite: (
+    id: string,
+    name: string,
+    url: string,
+    mode: FrameMode,
+    previewMode: PreviewMode
+  ) => void;
   onDeleteSite: (id: string) => void;
   onClearAllSites: () => void;
 }
@@ -54,6 +62,7 @@ export function EditSitesView({
   const [editName, setEditName] = useState('');
   const [editUrl, setEditUrl] = useState('');
   const [editMode, setEditMode] = useState<FrameMode>('tab');
+  const [editPreviewMode, setEditPreviewMode] = useState<PreviewMode>('mobile');
   const [editError, setEditError] = useState<string | null>(null);
 
   const handleAddSubmit = (e: FormEvent) => {
@@ -76,6 +85,7 @@ export function EditSitesView({
     setEditName(site.name);
     setEditUrl(site.url);
     setEditMode(resolveSiteFrameTarget(site.url, site.mode).activeMode);
+    setEditPreviewMode(site.previewMode === 'desktop' ? 'desktop' : 'mobile');
     setEditError(null);
   };
 
@@ -92,7 +102,7 @@ export function EditSitesView({
       return;
     }
     const cleanName = editName.trim() || getDisplayHost(check.url);
-    onUpdateSite(siteId, cleanName, check.url, editMode);
+    onUpdateSite(siteId, cleanName, check.url, editMode, editPreviewMode);
     setEditingId(null);
     setEditError(null);
   };
@@ -315,25 +325,57 @@ export function EditSitesView({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-                          {MODE_OPTIONS.map(({ mode, label, icon: Icon }) => {
-                            const selected = editMode === mode;
-                            return (
-                              <button
-                                key={mode}
-                                type="button"
-                                onClick={() => setEditMode(mode)}
-                                className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors ${
-                                  selected
-                                    ? 'bg-white text-blue-700 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                              >
-                                <Icon className="w-3 h-3" />
-                                <span>{label}</span>
-                              </button>
-                            );
-                          })}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                            {MODE_OPTIONS.map(({ mode, label, icon: Icon }) => {
+                              const selected = editMode === mode;
+                              return (
+                                <button
+                                  key={mode}
+                                  type="button"
+                                  onClick={() => setEditMode(mode)}
+                                  className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+                                    selected
+                                      ? 'bg-white text-blue-700 shadow-xs'
+                                      : 'text-slate-600 hover:text-slate-900'
+                                  }`}
+                                >
+                                  <Icon className="w-3 h-3" />
+                                  <span>{label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div
+                            className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl"
+                            aria-label="Preview size for this site"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setEditPreviewMode('mobile')}
+                              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+                                editPreviewMode === 'mobile'
+                                  ? 'bg-white text-blue-700 shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              <Smartphone className="w-3 h-3" />
+                              <span>Mobile</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditPreviewMode('desktop')}
+                              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+                                editPreviewMode === 'desktop'
+                                  ? 'bg-white text-blue-700 shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              <Monitor className="w-3 h-3" />
+                              <span>Desktop</span>
+                            </button>
+                          </div>
                         </div>
 
                         <div className="flex items-center gap-1.5">
@@ -378,6 +420,7 @@ export function EditSitesView({
                         {getDisplayHost(site.url)}{' '}
                         <span className="font-sans text-slate-400">
                           · {resolvedMode === 'tab' ? 'Tab' : resolvedMode === 'relay' ? 'Relay' : 'Direct'}
+                          {site.previewMode === 'desktop' ? ' · Desktop' : ''}
                         </span>
                       </p>
                     </div>

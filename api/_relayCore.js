@@ -12,6 +12,8 @@ const MAX_COOKIES_PER_SESSION = 120;
 
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const MOBILE_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
 /** @type {Map<string, Map<string, any>>} */
 const sessionCookieJars = new Map();
@@ -1136,6 +1138,17 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
     return;
   }
 
+  let viewportMode = 'mobile';
+  try {
+    const parsedReq = new URL(req.url || '/', 'http://localhost');
+    if (parsedReq.searchParams.get('vp') === 'desktop') {
+      viewportMode = 'desktop';
+    }
+  } catch {
+    // Default to mobile preview
+  }
+  const activeUserAgent = viewportMode === 'desktop' ? BROWSER_UA : MOBILE_UA;
+
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       const check = await validateExternalUrl(currentUrl.href, requestHost);
@@ -1148,7 +1161,7 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
       const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
       const forwardHeaders = {
-        'User-Agent': BROWSER_UA,
+        'User-Agent': activeUserAgent,
         Accept:
           typeof req.headers.accept === 'string'
             ? req.headers.accept
@@ -1333,7 +1346,20 @@ export async function handleRelayByUrl(targetRawUrl, req, res, rawBody) {
       name: c.name,
       value: c.value,
     }));
-    const rewritten = rewriteHtml(htmlStr, currentUrl, jsCookies);
+    let rewritten = rewriteHtml(htmlStr, currentUrl, jsCookies);
+    if (viewportMode === 'desktop') {
+      if (/<meta\b[^>]*name=["']viewport["'][^>]*>/i.test(rewritten)) {
+        rewritten = rewritten.replace(
+          /<meta\b[^>]*name=["']viewport["'][^>]*>/i,
+          '<meta name="viewport" content="width=1280, initial-scale=1">'
+        );
+      } else if (/<head[^>]*>/i.test(rewritten)) {
+        rewritten = rewritten.replace(
+          /(<head[^>]*>)/i,
+          '$1<meta name="viewport" content="width=1280, initial-scale=1">'
+        );
+      }
+    }
     res.end(rewritten);
     return;
   }

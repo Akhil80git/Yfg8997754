@@ -1,4 +1,4 @@
-import type { FrameMode, SiteItem } from '../types';
+import type { FrameMode, PreviewMode, SiteItem } from '../types';
 
 export const DEFAULT_SITES: SiteItem[] = [
   {
@@ -156,10 +156,11 @@ export function resolveEmbedUrl(rawUrl: string): { embedUrl: string; wasTransfor
   }
 }
 
-export function buildRelayUrl(rawUrl: string): string {
+export function buildRelayUrl(rawUrl: string, previewMode?: PreviewMode): string {
   try {
     const parsed = new URL(rawUrl);
-    return `/api/relay?u=${encodeURIComponent(parsed.href)}`;
+    const vpSuffix = previewMode === 'desktop' ? '&vp=desktop' : '';
+    return `/api/relay?u=${encodeURIComponent(parsed.href)}${vpSuffix}`;
   } catch {
     return rawUrl;
   }
@@ -167,7 +168,8 @@ export function buildRelayUrl(rawUrl: string): string {
 
 export function resolveSiteFrameTarget(
   rawUrl: string,
-  preferredMode?: FrameMode
+  preferredMode?: FrameMode,
+  previewMode?: PreviewMode
 ): { src: string; activeMode: FrameMode } {
   const { embedUrl, wasTransformed } = resolveEmbedUrl(rawUrl);
   const isNativeEmbed =
@@ -192,5 +194,5 @@ export function resolveSiteFrameTarget(
     return { src: embedUrl, activeMode: 'direct' };
   }
 
-  return { src: buildRelayUrl(rawUrl), activeMode: 'relay' };
+  return { src: buildRelayUrl(rawUrl, previewMode), activeMode: 'relay' };
 }

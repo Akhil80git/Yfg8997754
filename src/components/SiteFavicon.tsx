@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { getCachedFavicon, resolveFaviconUrl } from '../utils/faviconCache';
 import { getDisplayHost } from '../utils/url';
 
 interface SiteFaviconProps {
@@ -44,14 +45,91 @@ function getSafeTargetUrl(rawUrl: string): string | null {
 }
 
 export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
-  const [stage, setStage] = useState<'api' | 'direct' | 'fallback'>('api');
   const host = getDisplayHost(url);
   const targetOriginUrl = getSafeTargetUrl(url);
   const initial = (name.trim() || host || 'W').charAt(0).toUpperCase();
+  const rootRef = useRef<HTMLSpanElement | null>(null);
+
+  const [inView, setInView] = useState<boolean>(() => {
+    if (!targetOriginUrl) return false;
+    return getCachedFavicon(targetOriginUrl).hit;
+  });
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(() => {
+    if (!targetOriginUrl) return null;
+    const cached = getCachedFavicon(targetOriginUrl);
+    return cached.hit ? cached.url : null;
+  });
+  const [phase, setPhase] = useState<'direct' | 'proxy' | 'monogram'>(() => {
+    if (!targetOriginUrl) return 'monogram';
+    const cached = getCachedFavicon(targetOriginUrl);
+    if (cached.hit) return cached.url ? 'direct' : 'monogram';
+    return 'direct';
+  });
+
+  // Prioritize resolving logos for visible cards first when scrolling 100+ sites
+  useEffect(() => {
+    if (!targetOriginUrl || inView) return;
+    const cached = getCachedFavicon(targetOriginUrl);
+    if (cached.hit) {
+      setInView(true);
+      setResolvedUrl(cached.url);
+      setPhase(cached.url ? 'direct' : 'monogram');
+      return;
+    }
+
+    const node = rootRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '260px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [targetOriginUrl, inView]);
 
   useEffect(() => {
-    setStage('api');
-  }, [targetOriginUrl]);
+    if (!targetOriginUrl) {
+      setResolvedUrl(null);
+      setPhase('monogram');
+      return;
+    }
+
+    const cached = getCachedFavicon(targetOriginUrl);
+    if (cached.hit) {
+      setResolvedUrl(cached.url);
+      setPhase(cached.url ? 'direct' : 'monogram');
+      return;
+    }
+
+    if (!inView) return;
+
+    let cancelled = false;
+    setResolvedUrl(null);
+    setPhase('direct');
+
+    void resolveFaviconUrl(targetOriginUrl).then((foundUrl) => {
+      if (cancelled) return;
+      if (foundUrl) {
+        setResolvedUrl(foundUrl);
+        setPhase('direct');
+      } else {
+        setPhase('monogram');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [targetOriginUrl, inView]);
 
   const boxSize =
     size === 'xs'
@@ -62,9 +140,10 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
   const imgSize =
     size === 'xs' ? 'w-3.5 h-3.5' : size === 'sm' ? 'w-4 h-4' : 'w-5 h-5';
 
-  if (stage === 'fallback' || !targetOriginUrl) {
+  if (phase === 'monogram' || !targetOriginUrl || (!resolvedUrl && phase === 'direct')) {
     return (
       <span
+        ref={rootRef}
         aria-hidden="true"
         className={`${boxSize} shrink-0 inline-flex items-center justify-center font-semibold border ${getColorClass(name || host)}`}
       >
@@ -73,24 +152,24 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
     );
   }
 
-  // Primary: /api/favicon parses real <link rel="icon">, data: SVGs, manifest icons, and common paths.
-  // Secondary: direct origin /favicon.ico fallback if the API endpoint is unreachable.
-  const faviconSrc =
-    stage === 'api'
-      ? `/api/favicon?u=${encodeURIComponent(targetOriginUrl)}`
-      : `${targetOriginUrl}favicon.ico`;
+  const imgSrc =
+    phase === 'direct' && resolvedUrl
+      ? resolvedUrl
+      : `/api/favicon?u=${encodeURIComponent(targetOriginUrl)}`;
 
   return (
     <span
+      ref={rootRef}
       className={`${boxSize} shrink-0 inline-flex items-center justify-center bg-white border border-slate-200 overflow-hidden`}
     >
       <img
-        src={faviconSrc}
+        src={imgSrc}
         alt=""
-        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => setStage((prev) => (prev === 'api' ? 'direct' : 'fallback'))}
+        onError={() => {
+          setPhase((prev) => (prev === 'direct' ? 'proxy' : 'monogram'));
+        }}
         className={`${imgSize} object-contain`}
       />
     </span>

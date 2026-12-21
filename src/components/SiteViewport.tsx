@@ -11,6 +11,8 @@ interface SiteViewportProps {
   resumeScrolls: Record<string, number>;
 }
 
+const DESKTOP_VIEWPORT_WIDTH = 1280;
+
 export function SiteViewport({
   sites,
   mountedIds,
@@ -20,6 +22,11 @@ export function SiteViewport({
   resumeScrolls,
 }: SiteViewportProps) {
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const initialSrcMapRef = useRef<Record<string, string>>({});
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
 
@@ -39,8 +46,30 @@ export function SiteViewport({
     .map((id) => sites.find((s) => s.id === id))
     .filter((s): s is SiteItem => {
       if (!s) return false;
-      return resolveSiteFrameTarget(s.url, s.mode).activeMode !== 'tab';
+      return resolveSiteFrameTarget(s.url, s.mode, s.previewMode).activeMode !== 'tab';
     });
+
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node) return;
+
+    const updateSize = () => {
+      setContainerSize({
+        width: node.clientWidth,
+        height: node.clientHeight,
+      });
+    };
+    updateSize();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateSize);
+      return () => window.removeEventListener('resize', updateSize);
+    }
+
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [mountedFrameSites.length]);
 
   if (mountedFrameSites.length === 0) {
     return null;
@@ -48,6 +77,7 @@ export function SiteViewport({
 
   return (
     <div
+      ref={containerRef}
       className={`absolute inset-0 bg-white overflow-hidden transition-opacity duration-150 ${
         openSiteId
           ? 'opacity-100 pointer-events-auto z-20'
@@ -67,19 +97,37 @@ export function SiteViewport({
       {mountedFrameSites.map((site) => {
         const isActive = site.id === openSiteId;
         const reloadCount = reloadTokens[site.id] || 0;
-        const baseTarget = resolveSiteFrameTarget(site.url, site.mode);
-        const mountKey = `${site.id}-${baseTarget.activeMode}-${reloadCount}`;
+        const previewMode = site.previewMode === 'desktop' ? 'desktop' : 'mobile';
+        const baseTarget = resolveSiteFrameTarget(site.url, site.mode, previewMode);
+        const mountKey = `${site.id}-${baseTarget.activeMode}-${previewMode}-${reloadCount}`;
 
         if (!initialSrcMapRef.current[mountKey]) {
           const savedUrl = resumeUrls[site.id];
           const resumeTarget = savedUrl
-            ? resolveSiteFrameTarget(savedUrl, baseTarget.activeMode)
+            ? resolveSiteFrameTarget(savedUrl, baseTarget.activeMode, previewMode)
             : baseTarget;
           initialSrcMapRef.current[mountKey] = resumeTarget.src;
         }
 
         const initialSrc = initialSrcMapRef.current[mountKey];
         const savedScrollY = resumeScrolls[site.id] || 0;
+
+        // Per-site Desktop preview: render at 1280px width and scale cleanly into phone viewport
+        const shouldScaleDesktop =
+          previewMode === 'desktop' &&
+          containerSize.width > 0 &&
+          containerSize.width < DESKTOP_VIEWPORT_WIDTH;
+        const desktopScale = shouldScaleDesktop
+          ? containerSize.width / DESKTOP_VIEWPORT_WIDTH
+          : 1;
+        const desktopStyle = shouldScaleDesktop
+          ? {
+              width: `${DESKTOP_VIEWPORT_WIDTH}px`,
+              height: `${Math.max(600, Math.ceil(containerSize.height / desktopScale))}px`,
+              transform: `scale(${desktopScale})`,
+              transformOrigin: 'top left',
+            }
+          : undefined;
 
         return (
           <iframe
@@ -89,6 +137,7 @@ export function SiteViewport({
             }}
             src={initialSrc}
             title={site.name}
+            style={desktopStyle}
             onLoad={() => {
               setLoadingId((curr) => (curr === site.id ? null : curr));
               if (baseTarget.activeMode === 'relay' && savedScrollY > 0) {
@@ -113,7 +162,9 @@ export function SiteViewport({
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
             allowFullScreen
             referrerPolicy="no-referrer-when-downgrade"
-            className={`absolute inset-0 w-full h-full border-0 bg-white ${
+            className={`absolute top-0 left-0 border-0 bg-white ${
+              shouldScaleDesktop ? '' : 'w-full h-full'
+            } ${
               isActive
                 ? 'opacity-100 pointer-events-auto z-10'
                 : 'opacity-0 pointer-events-none z-0'
