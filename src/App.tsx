@@ -5,14 +5,13 @@ import {
   ExternalLink,
   Eye,
   Globe,
-  History,
   MoreVertical,
   Pencil,
   RotateCw,
   Shield,
 } from 'lucide-react';
 import { EditSitesView } from './components/EditSitesView';
-import { HistorySheet } from './components/HistorySheet';
+import { HistoryNavBar } from './components/HistoryNavBar';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SiteFavicon } from './components/SiteFavicon';
 import { SiteViewport } from './components/SiteViewport';
@@ -31,7 +30,6 @@ interface NavHistoryState {
   wdNav: true;
   screen: AppScreen;
   openSiteId: string | null;
-  historyOpen: boolean;
 }
 
 function loadInitialSites(): SiteItem[] {
@@ -93,7 +91,6 @@ export default function App() {
   const [openSiteId, setOpenSiteId] = useState<string | null>(null);
   const [mountedIds, setMountedIds] = useState<string[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>(loadInitialHistory);
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [reloadTokens, setReloadTokens] = useState<Record<string, number>>({});
   const [liveExternalUrl, setLiveExternalUrl] = useState<string | null>(null);
@@ -123,7 +120,6 @@ export default function App() {
       wdNav: true,
       screen: 'view',
       openSiteId: null,
-      historyOpen: false,
     };
     window.history.replaceState(initial, '');
 
@@ -132,11 +128,9 @@ export default function App() {
       if (isNavState(event.state)) {
         setScreen(event.state.screen);
         setOpenSiteId(event.state.openSiteId);
-        setIsHistoryOpen(event.state.historyOpen);
       } else {
         setScreen('view');
         setOpenSiteId(null);
-        setIsHistoryOpen(false);
       }
     };
 
@@ -145,19 +139,17 @@ export default function App() {
   }, []);
 
   const pushNavState = useCallback(
-    (nextScreen: AppScreen, nextOpenSiteId: string | null, nextHistoryOpen: boolean) => {
+    (nextScreen: AppScreen, nextOpenSiteId: string | null) => {
       const next: NavHistoryState = {
         wdNav: true,
         screen: nextScreen,
         openSiteId: nextOpenSiteId,
-        historyOpen: nextHistoryOpen,
       };
       const curr = window.history.state;
       if (
         isNavState(curr) &&
         curr.screen === next.screen &&
-        curr.openSiteId === next.openSiteId &&
-        curr.historyOpen === next.historyOpen
+        curr.openSiteId === next.openSiteId
       ) {
         return;
       }
@@ -169,38 +161,22 @@ export default function App() {
   const navigateToView = useCallback(() => {
     setScreen('view');
     setOpenSiteId(null);
-    setIsHistoryOpen(false);
     setIsMoreMenuOpen(false);
     setLiveExternalUrl(null);
-    pushNavState('view', null, false);
+    pushNavState('view', null);
   }, [pushNavState]);
 
   const navigateToEdit = useCallback(() => {
     setScreen('edit');
     setOpenSiteId(null);
-    setIsHistoryOpen(false);
     setIsMoreMenuOpen(false);
     setLiveExternalUrl(null);
-    pushNavState('edit', null, false);
+    pushNavState('edit', null);
   }, [pushNavState]);
-
-  const openHistorySheet = useCallback(() => {
-    setIsMoreMenuOpen(false);
-    setIsHistoryOpen(true);
-    pushNavState(screen, openSiteId, true);
-  }, [pushNavState, screen, openSiteId]);
-
-  const closeHistorySheet = useCallback(() => {
-    setIsHistoryOpen(false);
-    const curr = window.history.state;
-    if (isNavState(curr) && curr.historyOpen) {
-      window.history.back();
-    }
-  }, []);
 
   const handleBackButton = useCallback(() => {
     const curr = window.history.state;
-    if (isNavState(curr) && (curr.openSiteId || curr.screen !== 'view' || curr.historyOpen)) {
+    if (isNavState(curr) && (curr.openSiteId || curr.screen !== 'view')) {
       window.history.back();
     } else {
       navigateToView();
@@ -315,14 +291,13 @@ export default function App() {
 
       setScreen('view');
       setOpenSiteId(id);
-      setIsHistoryOpen(false);
       setIsMoreMenuOpen(false);
       setLiveExternalUrl(null);
       setMountedIds((prev) => {
         const without = prev.filter((item) => item !== id);
         return [...without, id].slice(-MAX_MOUNTED_FRAMES);
       });
-      pushNavState('view', id, false);
+      pushNavState('view', id);
     },
     [sites, recordHistoryVisit, pushNavState]
   );
@@ -344,38 +319,55 @@ export default function App() {
         setSites((prev) => [...prev, targetSite]);
       }
 
-      recordHistoryVisit(targetSite, entry.lastUrl);
+      // Keep horizontal tab strip order stable for effortless rapid switching
+      setHistory((prev) =>
+        prev.map((item) =>
+          item.siteId === targetSite.id
+            ? { ...item, visitedAt: Date.now() }
+            : item
+        )
+      );
 
       if (entry.mode === 'tab') {
-        closeHistorySheet();
         return;
       }
 
       setScreen('view');
       setOpenSiteId(targetSite.id);
-      setIsHistoryOpen(false);
+      setIsMoreMenuOpen(false);
       setLiveExternalUrl(entry.lastUrl || null);
       setMountedIds((prev) =>
-        [...prev.filter((m) => m !== targetSite.id), targetSite.id].slice(
-          -MAX_MOUNTED_FRAMES
-        )
+        prev.includes(targetSite.id)
+          ? prev
+          : [...prev, targetSite.id].slice(-MAX_MOUNTED_FRAMES)
       );
+      pushNavState('view', targetSite.id);
+    },
+    [sites, pushNavState]
+  );
 
-      const nextState: NavHistoryState = {
-        wdNav: true,
-        screen: 'view',
-        openSiteId: targetSite.id,
-        historyOpen: false,
-      };
-      const curr = window.history.state;
-      if (isNavState(curr) && curr.historyOpen) {
-        window.history.replaceState(nextState, '');
-      } else {
-        pushNavState('view', targetSite.id, false);
+  const handleRemoveHistoryEntry = useCallback(
+    (siteId: string) => {
+      setHistory((prev) => prev.filter((item) => item.siteId !== siteId));
+      setMountedIds((prev) => prev.filter((m) => m !== siteId));
+      if (openSiteId === siteId) {
+        setOpenSiteId(null);
+        setLiveExternalUrl(null);
+        pushNavState(screen, null);
       }
     },
-    [sites, recordHistoryVisit, closeHistorySheet, pushNavState]
+    [openSiteId, screen, pushNavState]
   );
+
+  const handleClearHistory = useCallback(() => {
+    setHistory([]);
+    setMountedIds([]);
+    if (openSiteId) {
+      setOpenSiteId(null);
+      setLiveExternalUrl(null);
+      pushNavState(screen, null);
+    }
+  }, [openSiteId, screen, pushNavState]);
 
   const handleAddSite = useCallback(
     (name: string, url: string, mode: FrameMode) => {
@@ -436,7 +428,7 @@ export default function App() {
     setIsMoreMenuOpen(false);
     if (nextMode === 'tab') {
       setOpenSiteId(null);
-      pushNavState('view', null, false);
+      pushNavState('view', null);
     }
   }, [pushNavState]);
 
@@ -614,6 +606,15 @@ export default function App() {
         </div>
       </header>
 
+      {/* Top Horizontal Scrollable History Switcher Strip */}
+      <HistoryNavBar
+        entries={history}
+        activeSiteId={openSiteId}
+        onSelectEntry={handleResumeHistory}
+        onRemoveEntry={handleRemoveHistoryEntry}
+        onClearHistory={handleClearHistory}
+      />
+
       {/* Main Content Area: View Grid, Edit Panel, and Live Keep-Alive Frames */}
       <main className="flex-1 flex min-h-0 relative overflow-hidden">
         {screen === 'edit' ? (
@@ -640,42 +641,6 @@ export default function App() {
           resumeScrolls={resumeScrolls}
         />
       </main>
-
-      {/* Bottom History / Recent Switcher Bar */}
-      <nav
-        aria-label="Recent history navigation"
-        className="shrink-0 bg-white border-t border-slate-200 pb-[env(safe-area-inset-bottom)] z-30"
-      >
-        <div className="h-12 px-4 flex items-center justify-center">
-          <button
-            type="button"
-            onClick={openHistorySheet}
-            aria-label={`Open recent sites history (${history.length})`}
-            className="min-h-[44px] px-5 inline-flex items-center justify-center gap-2 rounded-xl text-sm font-medium text-slate-700 hover:text-blue-700 hover:bg-blue-50/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-          >
-            <History className="w-4 h-4 shrink-0" />
-            <span>History</span>
-            {history.length > 0 && (
-              <span className="text-xs text-slate-500 tabular-nums">
-                ({history.length})
-              </span>
-            )}
-          </button>
-        </div>
-      </nav>
-
-      <HistorySheet
-        isOpen={isHistoryOpen}
-        onClose={closeHistorySheet}
-        entries={history}
-        activeSiteId={openSiteId}
-        mountedIds={mountedIds}
-        onResumeEntry={handleResumeHistory}
-        onRemoveEntry={(siteId) =>
-          setHistory((prev) => prev.filter((item) => item.siteId !== siteId))
-        }
-        onClearHistory={() => setHistory([])}
-      />
     </div>
   );
 }

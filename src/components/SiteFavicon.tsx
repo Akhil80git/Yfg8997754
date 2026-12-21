@@ -4,7 +4,7 @@ import { getDisplayHost } from '../utils/url';
 interface SiteFaviconProps {
   url: string;
   name: string;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
 }
 
 const MONOGRAM_COLORS = [
@@ -30,8 +30,14 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
   const initial = (name.trim() || host || 'W').charAt(0).toUpperCase();
   const faviconSrc = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
 
-  const boxSize = size === 'sm' ? 'w-7 h-7 rounded-lg text-xs' : 'w-9 h-9 rounded-xl text-sm';
-  const imgSize = size === 'sm' ? 'w-4 h-4' : 'w-5 h-5';
+  const boxSize =
+    size === 'xs'
+      ? 'w-5 h-5 rounded-md text-[10px]'
+      : size === 'sm'
+        ? 'w-7 h-7 rounded-lg text-xs'
+        : 'w-9 h-9 rounded-xl text-sm';
+  const imgSize =
+    size === 'xs' ? 'w-3.5 h-3.5' : size === 'sm' ? 'w-4 h-4' : 'w-5 h-5';
 
   if (imgFailed || !host || host === 'localhost') {
     return (
