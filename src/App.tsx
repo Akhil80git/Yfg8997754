@@ -228,6 +228,105 @@ export default function App() {
     };
   }, [isMoreMenuOpen]);
 
+  // Press-and-hold (touch/pen ~480ms) anywhere in WebDock opens the Open Tabs switcher
+  useEffect(() => {
+    if (isRecentsOpen) return;
+
+    const HOLD_MS = 500;
+    const MOVE_LIMIT_PX = 14;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let startX = 0;
+    let startY = 0;
+    let suppressUntil = 0;
+
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(
+        target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+      );
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      if (isEditableTarget(e.target)) return;
+      clearTimer();
+      startX = e.clientX;
+      startY = e.clientY;
+      timer = setTimeout(() => {
+        timer = null;
+        suppressUntil = Date.now() + 800;
+        try {
+          window.getSelection?.()?.removeAllRanges?.();
+        } catch {
+          // Ignore selection errors
+        }
+        try {
+          navigator.vibrate?.(20);
+        } catch {
+          // Ignore if vibrate is blocked
+        }
+        openRecentsCarousel();
+      }, HOLD_MS);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!timer) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_LIMIT_PX) {
+        clearTimer();
+      }
+    };
+
+    const onPointerEnd = () => clearTimer();
+
+    const onContextMenuCapture = (e: MouseEvent) => {
+      if (isEditableTarget(e.target)) return;
+      if (timer || Date.now() < suppressUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    const onClickCapture = (e: MouseEvent) => {
+      if (Date.now() < suppressUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressUntil = 0;
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length > 1) clearTimer();
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
+    window.addEventListener('pointerup', onPointerEnd, { passive: true, capture: true });
+    window.addEventListener('pointercancel', onPointerEnd, { passive: true, capture: true });
+    window.addEventListener('scroll', onPointerEnd, { passive: true, capture: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
+    window.addEventListener('contextmenu', onContextMenuCapture, true);
+    window.addEventListener('click', onClickCapture, true);
+
+    return () => {
+      clearTimer();
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointermove', onPointerMove, true);
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
+      window.removeEventListener('scroll', onPointerEnd, true);
+      window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('contextmenu', onContextMenuCapture, true);
+      window.removeEventListener('click', onClickCapture, true);
+    };
+  }, [isRecentsOpen, openRecentsCarousel]);
+
   // Listen for live navigation, scroll position & fallback mode messages from relayed pages
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -311,11 +410,18 @@ export default function App() {
             site.id === openSiteId ? { ...site, mode: 'direct' } : site
           )
         );
+      } else if (event.data.type === 'webdock:open-recents') {
+        try {
+          navigator.vibrate?.(20);
+        } catch {
+          // Ignore if vibrate is blocked
+        }
+        openRecentsCarousel();
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [openSiteId]);
+  }, [openSiteId, openRecentsCarousel]);
 
   const recordHistoryVisit = useCallback(
     (site: SiteItem, lastUrlOverride?: string) => {

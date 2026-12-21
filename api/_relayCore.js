@@ -590,6 +590,81 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
   }, { passive: true });
   window.addEventListener("pagehide", sendScrollSnapshot);
 
+  // Press-and-hold (touch ~500ms) inside Relay opens WebDock's Recent Apps switcher
+  var lpTimer = null;
+  var lpX = 0;
+  var lpY = 0;
+  var lpSuppressUntil = 0;
+  function clearLp(){
+    if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
+  }
+  function isEditableEl(el){
+    if (!el || !el.closest) return false;
+    return Boolean(el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]'));
+  }
+  function findWebDockHost(){
+    var win = window;
+    for (var depth = 0; depth < 6; depth++) {
+      if (!win.parent || win.parent === win) break;
+      try {
+        if (win.parent.location.origin === APP_ORIGIN) {
+          win = win.parent;
+          continue;
+        }
+      } catch (e) {
+        break;
+      }
+      break;
+    }
+    return win === window ? window.parent : win;
+  }
+  function startLp(x, y, target){
+    if (isEditableEl(target)) return;
+    clearLp();
+    lpX = x;
+    lpY = y;
+    lpTimer = setTimeout(function(){
+      lpTimer = null;
+      lpSuppressUntil = Date.now() + 800;
+      try {
+        var sel = window.getSelection && window.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      } catch (e) {}
+      try {
+        var destWin = findWebDockHost();
+        if (destWin && destWin !== window) {
+          destWin.postMessage({ type: "webdock:open-recents" }, APP_ORIGIN);
+        }
+      } catch (e) {}
+    }, 500);
+  }
+  window.addEventListener("touchstart", function(ev){
+    if (!ev.touches || ev.touches.length !== 1) { clearLp(); return; }
+    startLp(ev.touches[0].clientX, ev.touches[0].clientY, ev.target);
+  }, { passive: true, capture: true });
+  window.addEventListener("touchmove", function(ev){
+    if (!lpTimer || !ev.touches || !ev.touches[0]) return;
+    var dx = ev.touches[0].clientX - lpX;
+    var dy = ev.touches[0].clientY - lpY;
+    if (Math.sqrt(dx * dx + dy * dy) > 14) clearLp();
+  }, { passive: true, capture: true });
+  window.addEventListener("touchend", clearLp, { passive: true, capture: true });
+  window.addEventListener("touchcancel", clearLp, { passive: true, capture: true });
+  window.addEventListener("scroll", clearLp, { passive: true, capture: true });
+  window.addEventListener("contextmenu", function(ev){
+    if (lpTimer || Date.now() < lpSuppressUntil) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }, true);
+  window.addEventListener("click", function(ev){
+    if (Date.now() < lpSuppressUntil) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      lpSuppressUntil = 0;
+    }
+  }, true);
+
   window.addEventListener("message", function(ev){
     if (ev.origin !== APP_ORIGIN || !ev.data || ev.data.type !== "webdock:restore-scroll") return;
     var y = Number(ev.data.scrollY);
