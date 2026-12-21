@@ -17,6 +17,7 @@ import { SiteFavicon } from './components/SiteFavicon';
 import { SiteViewport } from './components/SiteViewport';
 import { ViewSitesGrid } from './components/ViewSitesGrid';
 import type { FrameMode, HistoryEntry, SiteItem } from './types';
+import { getComparableUrlKey } from './utils/githubImport';
 import { DEFAULT_SITES, resolveSiteFrameTarget } from './utils/url';
 
 const STORAGE_SITES_KEY = 'webdock_saved_sites_v1';
@@ -383,6 +384,58 @@ export default function App() {
     []
   );
 
+  const handleImportSites = useCallback(
+    (items: Array<{ name: string; url: string; mode: FrameMode }>) => {
+      const seenKeys = new Set(sites.map((s) => getComparableUrlKey(s.url)));
+      const now = Date.now();
+      const additions: SiteItem[] = [];
+      let skipped = 0;
+
+      items.forEach((item, idx) => {
+        const key = getComparableUrlKey(item.url);
+        if (!key || seenKeys.has(key)) {
+          skipped++;
+          return;
+        }
+        seenKeys.add(key);
+        additions.push({
+          id: `site-gh-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          name: item.name,
+          url: item.url,
+          mode: item.mode,
+          createdAt: now + idx,
+        });
+      });
+
+      if (additions.length > 0) {
+        setSites((prev) => {
+          const existingKeys = new Set(prev.map((s) => getComparableUrlKey(s.url)));
+          const unique = additions.filter((item) => {
+            const key = getComparableUrlKey(item.url);
+            if (existingKeys.has(key)) return false;
+            existingKeys.add(key);
+            return true;
+          });
+          return unique.length > 0 ? [...prev, ...unique] : prev;
+        });
+      }
+
+      return { added: additions.length, skipped };
+    },
+    [sites]
+  );
+
+  const handleClearAllSites = useCallback(() => {
+    setSites([]);
+    setMountedIds([]);
+    setHistory([]);
+    if (openSiteId) {
+      setOpenSiteId(null);
+      setLiveExternalUrl(null);
+      pushNavState(screen, null);
+    }
+  }, [openSiteId, screen, pushNavState]);
+
   const handleUpdateSite = useCallback(
     (id: string, name: string, url: string, mode: FrameMode) => {
       setSites((prev) =>
@@ -621,8 +674,10 @@ export default function App() {
           <EditSitesView
             sites={sites}
             onAddSite={handleAddSite}
+            onImportSites={handleImportSites}
             onUpdateSite={handleUpdateSite}
             onDeleteSite={handleDeleteSite}
+            onClearAllSites={handleClearAllSites}
           />
         ) : (
           <ViewSitesGrid

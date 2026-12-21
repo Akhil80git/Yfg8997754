@@ -1,4 +1,5 @@
-import { ExternalLink, Globe, Pencil, Shield } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ExternalLink, Globe, Pencil, Search, Shield, X } from 'lucide-react';
 import type { SiteItem } from '../types';
 import { getDisplayHost, resolveSiteFrameTarget } from '../utils/url';
 import { SiteFavicon } from './SiteFavicon';
@@ -9,11 +10,25 @@ interface ViewSitesGridProps {
   onGoToEdit: () => void;
 }
 
+const INITIAL_RENDER_LIMIT = 90;
+
 export function ViewSitesGrid({
   sites,
   onOpenSite,
   onGoToEdit,
 }: ViewSitesGridProps) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showAll, setShowAll] = useState(false);
+
+  const filteredSites = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sites;
+    return sites.filter(
+      (site) =>
+        site.name.toLowerCase().includes(q) || site.url.toLowerCase().includes(q)
+    );
+  }, [sites, searchQuery]);
+
   if (sites.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center p-6 bg-slate-50">
@@ -24,7 +39,7 @@ export function ViewSitesGrid({
           <div className="space-y-1">
             <h1 className="text-base font-semibold text-slate-900">No websites yet</h1>
             <p className="text-sm text-slate-500">
-              Tap Edit at the top to add your first website.
+              Tap Edit at the top to add a website or import deployed sites from GitHub.
             </p>
           </div>
           <button
@@ -40,70 +55,128 @@ export function ViewSitesGrid({
     );
   }
 
+  const visibleSites =
+    showAll || searchQuery.trim()
+      ? filteredSites
+      : filteredSites.slice(0, INITIAL_RENDER_LIMIT);
+  const hiddenCount = filteredSites.length - visibleSites.length;
+
   return (
     <div className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-6">
-      <div className="max-w-4xl mx-auto">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {sites.map((site) => {
-            const { activeMode } = resolveSiteFrameTarget(site.url, site.mode);
-            const isTabMode = activeMode === 'tab';
+      <div className="max-w-4xl mx-auto space-y-3">
+        {sites.length > 8 && (
+          <div className="flex items-center gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${sites.length} sites…`}
+                aria-label="Search websites"
+                className="w-full h-10 pl-9 pr-9 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <span className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
+              {filteredSites.length}
+            </span>
+          </div>
+        )}
 
-            const cardInner = (
-              <>
-                <SiteFavicon url={site.url} name={site.name} size="md" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-slate-900 truncate">
-                    {site.name}
-                  </p>
-                  <p className="text-xs font-mono text-slate-500 truncate mt-0.5">
-                    {getDisplayHost(site.url)}
-                  </p>
-                </div>
-                {isTabMode ? (
-                  <ExternalLink
-                    aria-hidden="true"
-                    className="w-4 h-4 shrink-0 text-slate-400"
-                  />
-                ) : activeMode === 'relay' ? (
-                  <Shield
-                    aria-hidden="true"
-                    className="w-4 h-4 shrink-0 text-blue-500"
-                  />
+        {filteredSites.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
+            <p className="text-sm font-medium text-slate-700">No matching websites</p>
+            <p className="text-xs text-slate-500 mt-1">
+              Try another name or domain keyword.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {visibleSites.map((site) => {
+                const { activeMode } = resolveSiteFrameTarget(site.url, site.mode);
+                const isTabMode = activeMode === 'tab';
+
+                const cardInner = (
+                  <>
+                    <SiteFavicon url={site.url} name={site.name} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {site.name}
+                      </p>
+                      <p className="text-xs font-mono text-slate-500 truncate mt-0.5">
+                        {getDisplayHost(site.url)}
+                      </p>
+                    </div>
+                    {isTabMode ? (
+                      <ExternalLink
+                        aria-hidden="true"
+                        className="w-4 h-4 shrink-0 text-slate-400"
+                      />
+                    ) : activeMode === 'relay' ? (
+                      <Shield
+                        aria-hidden="true"
+                        className="w-4 h-4 shrink-0 text-blue-500"
+                      />
+                    ) : (
+                      <Globe
+                        aria-hidden="true"
+                        className="w-4 h-4 shrink-0 text-slate-400"
+                      />
+                    )}
+                  </>
+                );
+
+                const className =
+                  'min-h-[68px] px-4 py-3 bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 active:scale-[0.99] rounded-2xl flex items-center gap-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+
+                return isTabMode ? (
+                  <a
+                    key={site.id}
+                    href={site.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => onOpenSite(site.id)}
+                    className={className}
+                  >
+                    {cardInner}
+                  </a>
                 ) : (
-                  <Globe
-                    aria-hidden="true"
-                    className="w-4 h-4 shrink-0 text-slate-400"
-                  />
-                )}
-              </>
-            );
+                  <button
+                    key={site.id}
+                    type="button"
+                    onClick={() => onOpenSite(site.id)}
+                    className={className}
+                  >
+                    {cardInner}
+                  </button>
+                );
+              })}
+            </div>
 
-            const className =
-              'min-h-[68px] px-4 py-3 bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 active:scale-[0.99] rounded-2xl flex items-center gap-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
-
-            return isTabMode ? (
-              <a
-                key={site.id}
-                href={site.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => onOpenSite(site.id)}
-                className={className}
-              >
-                {cardInner}
-              </a>
-            ) : (
-              <button
-                key={site.id}
-                type="button"
-                onClick={() => onOpenSite(site.id)}
-                className={className}
-              >
-                {cardInner}
-              </button>
-            );
-          })}
-        </div>
+            {hiddenCount > 0 && (
+              <div className="pt-1 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAll(true)}
+                  className="min-h-[42px] px-5 rounded-xl bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 text-sm font-medium text-slate-700 transition-colors"
+                >
+                  Show all {filteredSites.length} sites ({hiddenCount} more)
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

@@ -13,12 +13,17 @@ import {
 import type { FrameMode, SiteItem } from '../types';
 import { getDisplayHost, normalizeSiteUrl, resolveSiteFrameTarget } from '../utils/url';
 import { SiteFavicon } from './SiteFavicon';
+import { GitHubImportCard } from './GitHubImportCard';
 
 interface EditSitesViewProps {
   sites: SiteItem[];
   onAddSite: (name: string, url: string, mode: FrameMode) => void;
+  onImportSites: (
+    items: Array<{ name: string; url: string; mode: FrameMode }>
+  ) => { added: number; skipped: number };
   onUpdateSite: (id: string, name: string, url: string, mode: FrameMode) => void;
   onDeleteSite: (id: string) => void;
+  onClearAllSites: () => void;
 }
 
 const MODE_OPTIONS: Array<{ mode: FrameMode; label: string; icon: typeof ExternalLink }> = [
@@ -27,17 +32,23 @@ const MODE_OPTIONS: Array<{ mode: FrameMode; label: string; icon: typeof Externa
   { mode: 'direct', label: 'Direct', icon: Globe },
 ];
 
+const INITIAL_EDIT_LIST_LIMIT = 60;
+
 export function EditSitesView({
   sites,
   onAddSite,
+  onImportSites,
   onUpdateSite,
   onDeleteSite,
+  onClearAllSites,
 }: EditSitesViewProps) {
   const [nameInput, setNameInput] = useState('');
   const [urlInput, setUrlInput] = useState('');
   const [modeInput, setModeInput] = useState<FrameMode>('tab');
   const [addError, setAddError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showAllSites, setShowAllSites] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -91,6 +102,12 @@ export function EditSitesView({
     const q = searchQuery.toLowerCase();
     return site.name.toLowerCase().includes(q) || site.url.toLowerCase().includes(q);
   });
+
+  const visibleSites =
+    showAllSites || searchQuery.trim()
+      ? filteredSites
+      : filteredSites.slice(0, INITIAL_EDIT_LIST_LIMIT);
+  const hiddenCount = filteredSites.length - visibleSites.length;
 
   return (
     <div className="flex-1 overflow-y-auto bg-slate-50">
@@ -170,6 +187,9 @@ export function EditSitesView({
           </form>
         </section>
 
+        {/* Bulk Import Deployed Sites from GitHub */}
+        <GitHubImportCard onImportSites={onImportSites} />
+
         {/* Saved Websites List for Editing / Deleting */}
         <section aria-label="Manage saved websites" className="space-y-3">
           <div className="flex items-center justify-between gap-3">
@@ -179,6 +199,41 @@ export function EditSitesView({
                 ({sites.length})
               </span>
             </h2>
+
+            {sites.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                {confirmClearAll ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAll(false)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmClearAll(false);
+                        setShowAllSites(false);
+                        onClearAllSites();
+                      }}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-semibold text-white"
+                    >
+                      Confirm clear
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(true)}
+                    className="min-h-[34px] px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                  >
+                    Clear all
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {sites.length > 4 && (
@@ -218,7 +273,7 @@ export function EditSitesView({
             </div>
           ) : (
             <div className="space-y-2">
-              {filteredSites.map((site) => {
+              {visibleSites.map((site) => {
                 const isEditing = editingId === site.id;
                 const resolvedMode = resolveSiteFrameTarget(site.url, site.mode).activeMode;
 
@@ -350,6 +405,18 @@ export function EditSitesView({
                   </div>
                 );
               })}
+
+              {hiddenCount > 0 && (
+                <div className="pt-1 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSites(true)}
+                    className="min-h-[42px] px-5 rounded-xl bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 text-sm font-medium text-slate-700 transition-colors"
+                  >
+                    Show all {filteredSites.length} sites ({hiddenCount} more)
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>

@@ -57,6 +57,8 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
       <img
         src={faviconSrc}
         alt=""
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
         className={`${imgSize} object-contain`}
