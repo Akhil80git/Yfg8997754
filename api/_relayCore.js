@@ -816,6 +816,37 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
       ev.stopPropagation();
     }
   }, true);
+  window.addEventListener("keydown", function(ev){
+    if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (!ev.shiftKey || String(ev.key || "").toLowerCase() !== "x") return;
+    if (isEditableEl(ev.target)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    var called = false;
+    var win = window;
+    for (var depth = 0; depth < 6; depth++) {
+      if (!win.parent || win.parent === win) break;
+      var p = win.parent;
+      try {
+        if (typeof p.__webdockToggleRecents === "function") {
+          p.__webdockToggleRecents();
+          called = true;
+          break;
+        }
+      } catch (e) {
+        break;
+      }
+      win = p;
+    }
+    if (!called) {
+      try {
+        var destWin = findWebDockHost();
+        if (destWin && destWin !== window) {
+          destWin.postMessage({ type: "webdock:toggle-recents" }, APP_ORIGIN);
+        }
+      } catch (e) {}
+    }
+  }, true);
   window.addEventListener("click", function(ev){
     if (Date.now() < lpSuppressUntil) {
       ev.preventDefault();

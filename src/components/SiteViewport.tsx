@@ -89,6 +89,7 @@ export const SiteViewport = memo(function SiteViewport({
   const [isHoldingHandle, setIsHoldingHandle] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const initialSrcMapRef = useRef<Record<string, string>>({});
   const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
@@ -138,7 +139,20 @@ export const SiteViewport = memo(function SiteViewport({
   useEffect(() => {
     if (!isRecentsOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRecents();
+      if (e.key === 'Escape') {
+        onCloseRecents();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const track = trackRef.current;
+      if (!track) return;
+      if (e.key === '+' || e.key === '=' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        track.scrollBy({ left: Math.round(Math.min(360, track.clientWidth * 0.65)), behavior: 'smooth' });
+      } else if (e.key === '-' || e.key === '_' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        track.scrollBy({ left: -Math.round(Math.min(360, track.clientWidth * 0.65)), behavior: 'smooth' });
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -291,7 +305,7 @@ export const SiteViewport = memo(function SiteViewport({
       className={
         isRecentsOpen
           ? 'fixed inset-0 z-50 bg-slate-950/90 flex flex-col'
-          : `absolute inset-0 bg-white overflow-hidden transition-opacity duration-100 ${
+          : `absolute inset-0 bg-white dark:bg-slate-950 overflow-hidden transition-opacity duration-100 ${
               openSiteId
                 ? 'opacity-100 visible pointer-events-auto z-20'
                 : 'opacity-0 invisible pointer-events-none z-0'
@@ -327,6 +341,7 @@ export const SiteViewport = memo(function SiteViewport({
 
       {/* Unified Cards / Live Iframe Track — NEVER reparents live iframes */}
       <div
+        ref={trackRef}
         onClick={(e) => {
           if (isRecentsOpen && e.target === e.currentTarget) {
             onCloseRecents();
@@ -511,7 +526,7 @@ export const SiteViewport = memo(function SiteViewport({
                         ? 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads allow-presentation'
                         : undefined
                     }
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                    allow="camera; microphone; geolocation; display-capture; autoplay; clipboard-read; clipboard-write; encrypted-media; accelerometer; gyroscope; magnetometer; midi; picture-in-picture; screen-wake-lock; web-share; fullscreen"
                     allowFullScreen
                     referrerPolicy="no-referrer-when-downgrade"
                     className={`absolute top-0 left-0 border-0 bg-white ${

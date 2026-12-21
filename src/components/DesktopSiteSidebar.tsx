@@ -46,14 +46,14 @@ export const DesktopSiteSidebar = memo(function DesktopSiteSidebar({
   return (
     <aside
       aria-label="All sites"
-      className="hidden md:flex md:flex-col w-56 lg:w-64 shrink-0 bg-white border-l border-slate-200 min-h-0 overflow-hidden z-20"
+      className="hidden md:flex md:flex-col w-56 lg:w-64 shrink-0 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 min-h-0 overflow-hidden z-20"
     >
-      <div className="shrink-0 px-3 py-2.5 border-b border-slate-100 space-y-2">
+      <div className="shrink-0 px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Sites
           </span>
-          <span className="text-[11px] font-medium text-slate-400 tabular-nums">
+          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 tabular-nums">
             {filteredSites.length}
           </span>
         </div>
@@ -67,7 +67,7 @@ export const DesktopSiteSidebar = memo(function DesktopSiteSidebar({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Find site…"
               aria-label="Search sites in sidebar"
-              className="w-full h-8 pl-8 pr-7 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 transition-colors"
+              className="w-full h-8 pl-8 pr-7 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-600 transition-colors"
             />
             {searchQuery && (
               <button
@@ -100,8 +100,8 @@ export const DesktopSiteSidebar = memo(function DesktopSiteSidebar({
 
               const rowClass = `wd-card-cv w-full min-h-[38px] px-2.5 py-1.5 rounded-lg flex items-center gap-2.5 text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                 isActive
-                  ? 'bg-blue-50 text-blue-700 font-semibold'
-                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium'
+                  ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-semibold'
+                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium'
               }`;
 
               const inner = (

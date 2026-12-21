@@ -209,25 +209,25 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
   return (
     <section
       aria-label="Import deployed sites from GitHub"
-      className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm"
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm"
     >
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-slate-900 text-white inline-flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 inline-flex items-center justify-center shrink-0">
             <GitBranch className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-slate-900">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Import from GitHub
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Extracts deployed Vercel, Netlify, Render, Pages &amp; custom URLs
             </p>
           </div>
         </div>
 
         {rateLimit && (
-          <span className="text-[11px] font-medium text-slate-500 tabular-nums whitespace-nowrap shrink-0 pt-0.5">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0 pt-0.5">
             {rateLimit.remaining}/{rateLimit.limit} left
           </span>
         )}
@@ -248,10 +248,10 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
           placeholder="GitHub username or URL (e.g. octocat)"
           aria-label="GitHub username or profile URL"
           disabled={isScanning}
-          className="w-full h-11 px-3 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 disabled:opacity-60 transition-colors"
+          className="w-full h-11 px-3 text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-600 disabled:opacity-60 transition-colors"
         />
 
-        <label className="flex items-center gap-2 text-xs text-slate-600 select-none cursor-pointer">
+        <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 select-none cursor-pointer">
           <input
             type="checkbox"
             checked={scanReadmes}
@@ -265,7 +265,7 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
         </label>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
             {MODE_OPTIONS.map(({ mode, label, icon: Icon }) => {
               const selected = modeInput === mode;
               return (
@@ -276,8 +276,8 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
                   onClick={() => setModeInput(mode)}
                   className={`min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-60 ${
                     selected
-                      ? 'bg-white text-blue-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -299,7 +299,7 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
           ) : (
             <button
               type="submit"
-              className="min-h-[44px] px-5 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-5 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white active:scale-[0.99] text-white dark:text-slate-900 text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0"
             >
               <GitBranch className="w-4 h-4" />
               <span>Fetch Live Sites</span>
@@ -310,18 +310,18 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
 
       {/* Live Scan Progress */}
       {isScanning && progress && (
-        <div className="mt-3 p-3 rounded-xl bg-blue-50/70 border border-blue-100 space-y-1.5">
-          <div className="flex items-center gap-2 text-xs font-medium text-blue-800">
+        <div className="mt-3 p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900 space-y-1.5">
+          <div className="flex items-center gap-2 text-xs font-medium text-blue-800 dark:text-blue-200">
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             <span className="truncate">{progress.message}</span>
             {progress.foundCount > 0 && (
-              <span className="ml-auto text-blue-700 tabular-nums shrink-0">
+              <span className="ml-auto text-blue-700 dark:text-blue-300 tabular-nums shrink-0">
                 {progress.foundCount} found
               </span>
             )}
           </div>
           {progress.phase === 'readme' && progress.readmesTotal > 0 && (
-            <div className="h-1.5 w-full rounded-full bg-blue-100 overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-blue-100 dark:bg-blue-900 overflow-hidden">
               <div
                 className="h-full bg-blue-600 transition-all duration-150"
                 style={{
@@ -334,7 +334,7 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
             </div>
           )}
           {progress.phase === 'deployments' && progress.deploymentsTotal > 0 && (
-            <div className="h-1.5 w-full rounded-full bg-blue-100 overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-blue-100 dark:bg-blue-900 overflow-hidden">
               <div
                 className="h-full bg-blue-600 transition-all duration-150"
                 style={{
@@ -360,8 +360,8 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
 
       {/* Import Summary */}
       {summary && !isScanning && (
-        <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-          <div className="flex items-start gap-2 text-xs text-slate-800">
+        <div className="mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+          <div className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-100">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <div className="min-w-0 space-y-0.5">
               <p className="font-medium">
@@ -369,7 +369,7 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
                   ? `Added ${summary.addedCount} live site${summary.addedCount === 1 ? '' : 's'} from @${summary.username}`
                   : `No new live sites found for @${summary.username}`}
               </p>
-              <p className="text-slate-500 tabular-nums">
+              <p className="text-slate-500 dark:text-slate-400 tabular-nums">
                 {summary.totalRepos} repos checked
                 {summary.readmesScanned > 0 ? ` · ${summary.readmesScanned} READMEs scanned` : ''}
                 {summary.deploymentsScanned > 0
@@ -382,7 +382,7 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
           </div>
 
           {summary.platformCounts.length > 0 && (
-            <p className="text-[11px] text-slate-600 pl-6 leading-relaxed">
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 pl-6 leading-relaxed">
               {summary.platformCounts
                 .map(([platform, count]) => `${platform}: ${count}`)
                 .join(' · ')}
@@ -390,7 +390,7 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
           )}
 
           {summary.rateLimited && rateLimit && (
-            <p className="text-[11px] text-amber-700 pl-6">
+            <p className="text-[11px] text-amber-700 dark:text-amber-300 pl-6">
               GitHub API limit reached. Resets in {formatResetTime(rateLimit.resetAt)}.
             </p>
           )}
@@ -400,7 +400,7 @@ export function GitHubImportCard({ onImportSites }: GitHubImportCardProps) {
               <button
                 type="button"
                 onClick={handleDeepDeploymentsScan}
-                className="min-h-[34px] px-3 rounded-lg bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/50 text-xs font-medium text-slate-700 hover:text-blue-700 transition-colors"
+                className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-blue-200 dark:hover:border-blue-700 hover:bg-blue-50/50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
               >
                 Check {Math.min(unresolvedRepos.length, rateLimit ? Math.floor(rateLimit.remaining / 2) : 20)} more via Deployments API
               </button>

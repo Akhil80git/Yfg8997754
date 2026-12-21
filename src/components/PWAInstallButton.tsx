@@ -46,32 +46,32 @@ export function PWAInstallButton() {
             aria-labelledby="ios-install-title"
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4"
           >
-            <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-5 shadow-xl space-y-3">
+            <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 shadow-xl space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 id="ios-install-title" className="text-base font-semibold text-slate-900">
+                <h2 id="ios-install-title" className="text-base font-semibold text-slate-900 dark:text-white">
                   Install WebDock on iOS
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="Close instructions"
-                  className="min-h-[40px] min-w-[40px] -mr-2 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                  className="min-h-[40px] min-w-[40px] -mr-2 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <ol className="text-sm text-slate-600 space-y-2 list-decimal pl-5">
+              <ol className="text-sm text-slate-600 dark:text-slate-300 space-y-2 list-decimal pl-5">
                 <li>
-                  Tap the <span className="inline-flex items-center gap-1 font-medium text-slate-900"><Share className="w-3.5 h-3.5" /> Share</span> button in Safari&apos;s toolbar.
+                  Tap the <span className="inline-flex items-center gap-1 font-medium text-slate-900 dark:text-white"><Share className="w-3.5 h-3.5" /> Share</span> button in Safari&apos;s toolbar.
                 </li>
                 <li>
-                  Scroll down and tap <strong className="font-semibold text-slate-900">Add to Home Screen</strong>.
+                  Scroll down and tap <strong className="font-semibold text-slate-900 dark:text-white">Add to Home Screen</strong>.
                 </li>
               </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition-colors"
+                className="w-full min-h-[44px] rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 text-sm font-medium transition-colors"
               >
                 Got it
               </button>

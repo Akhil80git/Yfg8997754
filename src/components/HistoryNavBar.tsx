@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, type RefObject } from 'react';
 import { ExternalLink, History, Trash2, X } from 'lucide-react';
 import type { HistoryEntry } from '../types';
 import { SiteFavicon } from './SiteFavicon';
@@ -6,6 +6,7 @@ import { SiteFavicon } from './SiteFavicon';
 interface HistoryNavBarProps {
   entries: HistoryEntry[];
   activeSiteId: string | null;
+  scrollContainerRef?: RefObject<HTMLDivElement | null>;
   onSelectEntry: (entry: HistoryEntry) => void;
   onRemoveEntry: (siteId: string) => void;
   onClearHistory: () => void;
@@ -14,6 +15,7 @@ interface HistoryNavBarProps {
 export const HistoryNavBar = memo(function HistoryNavBar({
   entries,
   activeSiteId,
+  scrollContainerRef,
   onSelectEntry,
   onRemoveEntry,
   onClearHistory,
@@ -34,9 +36,12 @@ export const HistoryNavBar = memo(function HistoryNavBar({
   return (
     <nav
       aria-label="Recent sites switcher"
-      className="shrink-0 bg-white border-b border-slate-200 z-20"
+      className="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 z-20"
     >
-      <div className="h-11 px-2.5 sm:px-4 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden wd-scroll-gpu [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div
+        ref={scrollContainerRef}
+        className="h-11 px-2.5 sm:px-4 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden wd-scroll-gpu [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {entries.length === 0 ? (
           <div className="flex items-center gap-1.5 text-xs text-slate-400 whitespace-nowrap select-none">
             <History className="w-3.5 h-3.5 shrink-0" />
@@ -77,8 +82,8 @@ export const HistoryNavBar = memo(function HistoryNavBar({
                   }}
                   className={`shrink-0 h-8 inline-flex items-center rounded-lg border transition-colors ${
                     isCurrent
-                      ? 'bg-blue-50 border-blue-200 text-blue-700'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                      : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {isTabMode ? (
@@ -111,8 +116,8 @@ export const HistoryNavBar = memo(function HistoryNavBar({
                     title={`Close ${entry.name}`}
                     className={`h-full w-6 shrink-0 inline-flex items-center justify-center rounded-r-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                       isCurrent
-                        ? 'text-blue-500 hover:text-blue-800 hover:bg-blue-100'
-                        : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
+                        ? 'text-blue-500 dark:text-blue-300 hover:text-blue-800 dark:hover:text-blue-100 hover:bg-blue-100 dark:hover:bg-blue-900/60'
+                        : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50'
                     }`}
                   >
                     <X className="w-3.5 h-3.5" />

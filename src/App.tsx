@@ -6,11 +6,13 @@ import {
   Eye,
   Globe,
   Monitor,
+  Moon,
   MoreVertical,
   Pencil,
   RotateCw,
   Shield,
   Smartphone,
+  Sun,
 } from 'lucide-react';
 import { DesktopSiteSidebar } from './components/DesktopSiteSidebar';
 import { EditSitesView } from './components/EditSitesView';
@@ -25,10 +27,20 @@ import { DEFAULT_SITES, resolveSiteFrameTarget } from './utils/url';
 
 const STORAGE_SITES_KEY = 'webdock_saved_sites_v1';
 const STORAGE_HISTORY_KEY = 'webdock_history_v1';
+const STORAGE_THEME_KEY = 'webdock_theme_v1';
 const MAX_MOUNTED_FRAMES = 8;
 const MAX_HISTORY_ITEMS = 30;
 
 type AppScreen = 'view' | 'edit';
+type ThemeMode = 'light' | 'dark';
+
+function loadInitialTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(STORAGE_THEME_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 interface NavHistoryState {
   wdNav: true;
@@ -100,8 +112,27 @@ export default function App() {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [reloadTokens, setReloadTokens] = useState<Record<string, number>>({});
   const [liveExternalUrl, setLiveExternalUrl] = useState<string | null>(null);
+  const [theme, setTheme] = useState<ThemeMode>(loadInitialTheme);
 
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const historyScrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Sync light/dark theme class and persist preference
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#020617' : '#ffffff');
+    try {
+      localStorage.setItem(STORAGE_THEME_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   // Debounce localStorage writes so rapid scrolling & switching never stall the main thread
   const sitesRef = useRef(sites);
@@ -220,9 +251,28 @@ export default function App() {
     pushNavState(screen, openSiteId, true);
   }, [pushNavState, screen, openSiteId]);
 
-  // Direct same-origin hook so Relay iframes can open Recents instantly & reliably
+  const closeRecentsCarousel = useCallback(() => {
+    setIsRecentsOpen(false);
+    const curr = window.history.state;
+    if (isNavState(curr) && curr.recentsOpen) {
+      window.history.back();
+    }
+  }, []);
+
+  const toggleRecentsCarousel = useCallback(() => {
+    if (isRecentsOpen) {
+      closeRecentsCarousel();
+    } else {
+      openRecentsCarousel();
+    }
+  }, [isRecentsOpen, closeRecentsCarousel, openRecentsCarousel]);
+
+  // Direct same-origin hooks so Relay iframes can open/toggle Recents instantly
   useEffect(() => {
-    const win = window as unknown as { __webdockOpenRecents?: () => void };
+    const win = window as unknown as {
+      __webdockOpenRecents?: () => void;
+      __webdockToggleRecents?: () => void;
+    };
     win.__webdockOpenRecents = () => {
       try {
         navigator.vibrate?.(22);
@@ -231,18 +281,50 @@ export default function App() {
       }
       openRecentsCarousel();
     };
+    win.__webdockToggleRecents = () => {
+      toggleRecentsCarousel();
+    };
     return () => {
       delete win.__webdockOpenRecents;
+      delete win.__webdockToggleRecents;
     };
-  }, [openRecentsCarousel]);
+  }, [openRecentsCarousel, toggleRecentsCarousel]);
 
-  const closeRecentsCarousel = useCallback(() => {
-    setIsRecentsOpen(false);
-    const curr = window.history.state;
-    if (isNavState(curr) && curr.recentsOpen) {
-      window.history.back();
-    }
-  }, []);
+  // Desktop keyboard shortcuts: Shift+X toggles Open Tabs; +/- scrolls tabs left/right
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as Element | null;
+      if (
+        target &&
+        typeof target.closest === 'function' &&
+        target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+      ) {
+        return;
+      }
+
+      if (e.shiftKey && e.key.toLowerCase() === 'x' && !e.repeat) {
+        e.preventDefault();
+        toggleRecentsCarousel();
+        return;
+      }
+
+      // When Recents overlay is open, SiteViewport handles +/- scrolling on the carousel
+      if (isRecentsOpen) return;
+
+      const strip = historyScrollRef.current;
+      if (!strip) return;
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        strip.scrollBy({ left: 260, behavior: 'smooth' });
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        strip.scrollBy({ left: -260, behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isRecentsOpen, toggleRecentsCarousel]);
 
   const handleBackButton = useCallback(() => {
     const curr = window.history.state;
@@ -555,11 +637,13 @@ export default function App() {
           // Ignore if vibrate is blocked
         }
         openRecentsCarousel();
+      } else if (event.data.type === 'webdock:toggle-recents') {
+        toggleRecentsCarousel();
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [openSiteId, openRecentsCarousel]);
+  }, [openSiteId, openRecentsCarousel, toggleRecentsCarousel]);
 
   const recordHistoryVisit = useCallback(
     (site: SiteItem, lastUrlOverride?: string) => {
@@ -867,9 +951,9 @@ export default function App() {
   const isEditActive = screen === 'edit';
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-slate-50 text-slate-900 overflow-hidden">
+    <div className="h-[100dvh] w-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
       {/* Clean Top Nav with View & Edit icons */}
-      <header className="shrink-0 h-13 bg-white border-b border-slate-200 px-2.5 sm:px-4 flex items-center justify-between gap-2 z-30">
+      <header className="shrink-0 h-13 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-4 flex items-center justify-between gap-2 z-30">
         {/* Left: Back arrow (when inside a site) or Brand */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {openSite ? (
@@ -879,23 +963,23 @@ export default function App() {
                 onClick={handleBackButton}
                 aria-label="Back to sites"
                 title="Back"
-                className="min-h-[44px] min-w-[44px] -ml-1 shrink-0 inline-flex items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="min-h-[44px] min-w-[44px] -ml-1 shrink-0 inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
               <SiteFavicon url={openSite.url} name={openSite.name} size="sm" />
-              <span className="text-sm font-semibold text-slate-900 truncate">
+              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {openSite.name}
               </span>
             </>
           ) : (
-            <span className="text-base font-bold tracking-tight text-slate-900 px-1 whitespace-nowrap">
+            <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white px-1 whitespace-nowrap">
               WebDock
             </span>
           )}
         </div>
 
-        {/* Right: View + Edit icons (plus site options when a framed site is open) */}
+        {/* Right: View + Edit + Theme + Open Tabs icons (plus site options when a framed site is open) */}
         <div className="flex items-center gap-1 shrink-0">
           <PWAInstallButton />
 
@@ -905,14 +989,14 @@ export default function App() {
             aria-label="View saved sites"
             aria-current={isViewActive ? 'page' : undefined}
             title="View"
-            className={`min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            className={`min-h-[40px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
               isViewActive
-                ? 'bg-blue-50 text-blue-700'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <Eye className="w-4 h-4 shrink-0" />
-            <span>View</span>
+            <span className="hidden sm:inline">View</span>
           </button>
 
           <button
@@ -923,20 +1007,34 @@ export default function App() {
             title="Edit"
             className={`min-h-[40px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
               isEditActive
-                ? 'bg-blue-50 text-blue-700'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <Pencil className="w-4 h-4 shrink-0" />
-            <span>Edit</span>
+            <span className="hidden sm:inline">Edit</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-[18px] h-[18px]" />
+            ) : (
+              <Moon className="w-[18px] h-[18px]" />
+            )}
           </button>
 
           <button
             type="button"
             onClick={openRecentsCarousel}
             aria-label={`Open tabs switcher (${history.length})`}
-            title="Open Tabs"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 hover:text-blue-700 hover:bg-slate-100 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            title="Open Tabs (Shift+X)"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             <span className="w-[22px] h-[22px] rounded-md border-[1.75px] border-current inline-flex items-center justify-center text-[11px] font-bold leading-none tabular-nums">
               {history.length > 99 ? '99' : history.length}
@@ -952,7 +1050,7 @@ export default function App() {
                 aria-expanded={isMoreMenuOpen}
                 aria-haspopup="menu"
                 title="Site options"
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <MoreVertical className="w-5 h-5" />
               </button>
@@ -960,7 +1058,7 @@ export default function App() {
               {isMoreMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-2xl shadow-lg py-1.5 z-50"
+                  className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-lg py-1.5 z-50"
                 >
                   <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                     Open Mode
@@ -976,8 +1074,8 @@ export default function App() {
                         onClick={() => handleSwitchMode(openSite.id, mode)}
                         className={`w-full px-3 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${
                           selected
-                            ? 'bg-blue-50 text-blue-700 font-medium'
-                            : 'text-slate-700 hover:bg-slate-50'
+                            ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-medium'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
                       >
                         <span className="inline-flex items-center gap-2.5">
@@ -989,7 +1087,7 @@ export default function App() {
                     );
                   })}
 
-                  <div className="my-1.5 border-t border-slate-100" />
+                  <div className="my-1.5 border-t border-slate-100 dark:border-slate-800" />
 
                   <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                     This Site Preview
@@ -1012,8 +1110,8 @@ export default function App() {
                         onClick={() => handleSwitchPreviewMode(openSite.id, value)}
                         className={`w-full px-3 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${
                           selected
-                            ? 'bg-blue-50 text-blue-700 font-medium'
-                            : 'text-slate-700 hover:bg-slate-50'
+                            ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-medium'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
                       >
                         <span className="inline-flex items-center gap-2.5">
@@ -1025,13 +1123,13 @@ export default function App() {
                     );
                   })}
 
-                  <div className="my-1.5 border-t border-slate-100" />
+                  <div className="my-1.5 border-t border-slate-100 dark:border-slate-800" />
 
                   <button
                     type="button"
                     role="menuitem"
                     onClick={handleReloadActive}
-                    className="w-full px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                    className="w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors"
                   >
                     <RotateCw className="w-4 h-4 shrink-0" />
                     <span>Reload Page</span>
@@ -1043,7 +1141,7 @@ export default function App() {
                     rel="noopener noreferrer"
                     role="menuitem"
                     onClick={() => setIsMoreMenuOpen(false)}
-                    className="w-full px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                    className="w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors"
                   >
                     <ExternalLink className="w-4 h-4 shrink-0" />
                     <span>Open in New Tab</span>
@@ -1059,6 +1157,7 @@ export default function App() {
       <HistoryNavBar
         entries={history}
         activeSiteId={openSiteId}
+        scrollContainerRef={historyScrollRef}
         onSelectEntry={handleResumeHistory}
         onRemoveEntry={handleRemoveHistoryEntry}
         onClearHistory={handleClearHistory}

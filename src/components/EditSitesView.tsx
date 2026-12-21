@@ -123,14 +123,14 @@ export const EditSitesView = memo(function EditSitesView({
   const hiddenCount = filteredSites.length - visibleSites.length;
 
   return (
-    <div className="flex-1 overflow-y-auto wd-scroll-gpu bg-slate-50">
+    <div className="flex-1 overflow-y-auto wd-scroll-gpu bg-slate-50 dark:bg-slate-950">
       <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-6">
         {/* Add New Website Card */}
         <section
           aria-label="Add website"
-          className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm"
         >
-          <h2 className="text-sm font-semibold text-slate-900 mb-3">Add Website</h2>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">Add Website</h2>
           <form onSubmit={handleAddSubmit} className="space-y-3" noValidate>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <input
@@ -142,7 +142,7 @@ export const EditSitesView = memo(function EditSitesView({
                 }}
                 placeholder="Name (e.g. GitHub)"
                 aria-label="Website name"
-                className="w-full h-11 px-3 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 transition-colors"
+                className="w-full h-11 px-3 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-600 transition-colors"
               />
               <input
                 type="url"
@@ -157,12 +157,12 @@ export const EditSitesView = memo(function EditSitesView({
                 }}
                 placeholder="URL (e.g. github.com)"
                 aria-label="Website URL"
-                className="w-full h-11 px-3 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 transition-colors"
+                className="w-full h-11 px-3 text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-600 transition-colors"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
                 {MODE_OPTIONS.map(({ mode, label, icon: Icon }) => {
                   const selected = modeInput === mode;
                   return (
@@ -172,8 +172,8 @@ export const EditSitesView = memo(function EditSitesView({
                       onClick={() => setModeInput(mode)}
                       className={`min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                         selected
-                          ? 'bg-white text-blue-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -206,7 +206,7 @@ export const EditSitesView = memo(function EditSitesView({
         {/* Saved Websites List for Editing / Deleting */}
         <section aria-label="Manage saved websites" className="space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-slate-900">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Saved Sites{' '}
               <span className="text-slate-400 font-normal tabular-nums">
                 ({sites.length})
@@ -220,7 +220,7 @@ export const EditSitesView = memo(function EditSitesView({
                     <button
                       type="button"
                       onClick={() => setConfirmClearAll(false)}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700"
+                      className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
                     >
                       Cancel
                     </button>
@@ -240,7 +240,7 @@ export const EditSitesView = memo(function EditSitesView({
                   <button
                     type="button"
                     onClick={() => setConfirmClearAll(true)}
-                    className="min-h-[34px] px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                    className="min-h-[34px] px-2.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
                   >
                     Clear all
                   </button>
@@ -258,14 +258,14 @@ export const EditSitesView = memo(function EditSitesView({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search saved sites..."
                 aria-label="Search saved sites"
-                className="w-full h-10 pl-9 pr-9 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition-colors"
+                className="w-full h-10 pl-9 pr-9 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -274,11 +274,11 @@ export const EditSitesView = memo(function EditSitesView({
           )}
 
           {filteredSites.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
-              <p className="text-sm font-medium text-slate-700">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                 {sites.length === 0 ? 'No websites saved yet' : 'No matching sites'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 {sites.length === 0
                   ? 'Add a name and URL above to get started.'
                   : 'Try another search keyword.'}
@@ -295,7 +295,7 @@ export const EditSitesView = memo(function EditSitesView({
                     <form
                       key={site.id}
                       onSubmit={(e) => handleSaveEdit(e, site.id)}
-                      className="bg-white border-2 border-blue-200 rounded-2xl p-3.5 space-y-2.5 shadow-sm"
+                      className="bg-white dark:bg-slate-900 border-2 border-blue-200 dark:border-blue-700 rounded-2xl p-3.5 space-y-2.5 shadow-sm"
                       noValidate
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -308,7 +308,7 @@ export const EditSitesView = memo(function EditSitesView({
                           }}
                           placeholder="Website name"
                           aria-label="Edit website name"
-                          className="w-full h-10 px-3 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
+                          className="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-600"
                         />
                         <input
                           type="url"
@@ -323,13 +323,13 @@ export const EditSitesView = memo(function EditSitesView({
                           }}
                           placeholder="Website URL"
                           aria-label="Edit website URL"
-                          className="w-full h-10 px-3 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
+                          className="w-full h-10 px-3 text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-blue-600"
                         />
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
                             {MODE_OPTIONS.map(({ mode, label, icon: Icon }) => {
                               const selected = editMode === mode;
                               return (
@@ -339,8 +339,8 @@ export const EditSitesView = memo(function EditSitesView({
                                   onClick={() => setEditMode(mode)}
                                   className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors ${
                                     selected
-                                      ? 'bg-white text-blue-700 shadow-xs'
-                                      : 'text-slate-600 hover:text-slate-900'
+                                      ? 'bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs'
+                                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                   }`}
                                 >
                                   <Icon className="w-3 h-3" />
@@ -351,7 +351,7 @@ export const EditSitesView = memo(function EditSitesView({
                           </div>
 
                           <div
-                            className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl"
+                            className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl"
                             aria-label="Preview size for this site"
                           >
                             <button
@@ -359,8 +359,8 @@ export const EditSitesView = memo(function EditSitesView({
                               onClick={() => setEditPreviewMode('mobile')}
                               className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors ${
                                 editPreviewMode === 'mobile'
-                                  ? 'bg-white text-blue-700 shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900'
+                                  ? 'bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs'
+                                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
                               <Smartphone className="w-3 h-3" />
@@ -371,8 +371,8 @@ export const EditSitesView = memo(function EditSitesView({
                               onClick={() => setEditPreviewMode('desktop')}
                               className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors ${
                                 editPreviewMode === 'desktop'
-                                  ? 'bg-white text-blue-700 shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900'
+                                  ? 'bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs'
+                                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
                               <Monitor className="w-3 h-3" />
@@ -385,7 +385,7 @@ export const EditSitesView = memo(function EditSitesView({
                           <button
                             type="button"
                             onClick={cancelEditing}
-                            className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium inline-flex items-center gap-1"
+                            className="min-h-[38px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1"
                           >
                             <X className="w-3.5 h-3.5" />
                             <span>Cancel</span>
@@ -412,16 +412,16 @@ export const EditSitesView = memo(function EditSitesView({
                 return (
                   <div
                     key={site.id}
-                    className="wd-card-cv bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex items-center gap-3"
+                    className="wd-card-cv bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center gap-3"
                   >
                     <SiteFavicon url={site.url} name={site.name} size="md" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-slate-900 truncate">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
                         {site.name}
                       </p>
-                      <p className="text-xs font-mono text-slate-500 truncate mt-0.5">
+                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {getDisplayHost(site.url)}{' '}
-                        <span className="font-sans text-slate-400">
+                        <span className="font-sans text-slate-400 dark:text-slate-500">
                           · {resolvedMode === 'tab' ? 'Tab' : resolvedMode === 'relay' ? 'Relay' : 'Direct'}
                           {site.previewMode === 'desktop' ? ' · Desktop' : ''}
                         </span>
@@ -434,7 +434,7 @@ export const EditSitesView = memo(function EditSitesView({
                         onClick={() => startEditing(site)}
                         aria-label={`Edit ${site.name}`}
                         title={`Edit ${site.name}`}
-                        className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+                        className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -443,7 +443,7 @@ export const EditSitesView = memo(function EditSitesView({
                         onClick={() => onDeleteSite(site.id)}
                         aria-label={`Delete ${site.name}`}
                         title={`Delete ${site.name}`}
-                        className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -457,7 +457,7 @@ export const EditSitesView = memo(function EditSitesView({
                   <button
                     type="button"
                     onClick={() => setShowAllSites(true)}
-                    className="min-h-[42px] px-5 rounded-xl bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 text-sm font-medium text-slate-700 transition-colors"
+                    className="min-h-[42px] px-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-200 dark:hover:border-blue-700 hover:bg-blue-50/40 dark:hover:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors"
                   >
                     Show all {filteredSites.length} sites ({hiddenCount} more)
                   </button>

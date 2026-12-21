@@ -40,14 +40,14 @@ export const ViewSitesGrid = memo(function ViewSitesGrid({
 
   if (sites.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6 bg-slate-50">
+      <div className="flex-1 flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-950">
         <div className="max-w-xs w-full text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-600">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
             <Globe className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-base font-semibold text-slate-900">No websites yet</h1>
-            <p className="text-sm text-slate-500">
+            <h1 className="text-base font-semibold text-slate-900 dark:text-white">No websites yet</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               Tap Edit at the top to add a website or import deployed sites from GitHub.
             </p>
           </div>
@@ -71,7 +71,7 @@ export const ViewSitesGrid = memo(function ViewSitesGrid({
   const hiddenCount = filteredSites.length - visibleSites.length;
 
   return (
-    <div className="flex-1 overflow-y-auto wd-scroll-gpu bg-slate-50 p-4 sm:p-6">
+    <div className="flex-1 overflow-y-auto wd-scroll-gpu bg-slate-50 dark:bg-slate-950 p-4 sm:p-6">
       <div className="max-w-4xl mx-auto space-y-3">
         {sites.length > 8 && (
           <div className="flex items-center gap-2.5">
@@ -83,29 +83,29 @@ export const ViewSitesGrid = memo(function ViewSitesGrid({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={`Search ${sites.length} sites…`}
                 aria-label="Search websites"
-                className="w-full h-10 pl-9 pr-9 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition-colors"
+                className="w-full h-10 pl-9 pr-9 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-            <span className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
               {filteredSites.length}
             </span>
           </div>
         )}
 
         {filteredSites.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
-            <p className="text-sm font-medium text-slate-700">No matching websites</p>
-            <p className="text-xs text-slate-500 mt-1">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">No matching websites</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Try another name or domain keyword.
             </p>
           </div>
@@ -119,10 +119,10 @@ export const ViewSitesGrid = memo(function ViewSitesGrid({
                   <>
                     <SiteFavicon url={site.url} name={site.name} size="md" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-slate-900 truncate">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {site.name}
                       </p>
-                      <p className="text-xs font-mono text-slate-500 truncate mt-0.5">
+                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {host}
                       </p>
                     </div>
@@ -134,7 +134,7 @@ export const ViewSitesGrid = memo(function ViewSitesGrid({
                     ) : activeMode === 'relay' ? (
                       <Shield
                         aria-hidden="true"
-                        className="w-4 h-4 shrink-0 text-blue-500"
+                        className="w-4 h-4 shrink-0 text-blue-500 dark:text-blue-400"
                       />
                     ) : (
                       <Globe
@@ -146,7 +146,7 @@ export const ViewSitesGrid = memo(function ViewSitesGrid({
                 );
 
                 const className =
-                  'wd-card-cv min-h-[68px] px-4 py-3 bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 active:scale-[0.985] rounded-2xl flex items-center gap-3 text-left transition-colors transition-transform duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+                  'wd-card-cv min-h-[68px] px-4 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-200 dark:hover:border-blue-700 hover:bg-blue-50/40 dark:hover:bg-slate-800/80 active:scale-[0.985] rounded-2xl flex items-center gap-3 text-left transition-colors transition-transform duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
 
                 return isTabMode ? (
                   <a
@@ -177,7 +177,7 @@ export const ViewSitesGrid = memo(function ViewSitesGrid({
                 <button
                   type="button"
                   onClick={() => setShowAll(true)}
-                  className="min-h-[42px] px-5 rounded-xl bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 text-sm font-medium text-slate-700 transition-colors"
+                  className="min-h-[42px] px-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-200 dark:hover:border-blue-700 hover:bg-blue-50/40 dark:hover:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   Show all {filteredSites.length} sites ({hiddenCount} more)
                 </button>
