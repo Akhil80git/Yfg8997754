@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getDisplayHost } from '../utils/url';
 
 interface SiteFaviconProps {
@@ -24,11 +24,34 @@ function getColorClass(label: string): string {
   return MONOGRAM_COLORS[Math.abs(hash) % MONOGRAM_COLORS.length];
 }
 
+function getSafeTargetUrl(rawUrl: string): string | null {
+  try {
+    const normalized = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const parsed = new URL(normalized);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname || parsed.hostname === 'localhost') return null;
+
+    if (/\.github\.io$/i.test(parsed.hostname)) {
+      const firstSeg = parsed.pathname.split('/').filter(Boolean)[0];
+      if (firstSeg) {
+        return `${parsed.origin}/${firstSeg}/`;
+      }
+    }
+    return parsed.origin + '/';
+  } catch {
+    return null;
+  }
+}
+
 export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [stage, setStage] = useState<'api' | 'direct' | 'fallback'>('api');
   const host = getDisplayHost(url);
+  const targetOriginUrl = getSafeTargetUrl(url);
   const initial = (name.trim() || host || 'W').charAt(0).toUpperCase();
-  const faviconSrc = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
+
+  useEffect(() => {
+    setStage('api');
+  }, [targetOriginUrl]);
 
   const boxSize =
     size === 'xs'
@@ -39,7 +62,7 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
   const imgSize =
     size === 'xs' ? 'w-3.5 h-3.5' : size === 'sm' ? 'w-4 h-4' : 'w-5 h-5';
 
-  if (imgFailed || !host || host === 'localhost') {
+  if (stage === 'fallback' || !targetOriginUrl) {
     return (
       <span
         aria-hidden="true"
@@ -49,6 +72,13 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
       </span>
     );
   }
+
+  // Primary: /api/favicon parses real <link rel="icon">, data: SVGs, manifest icons, and common paths.
+  // Secondary: direct origin /favicon.ico fallback if the API endpoint is unreachable.
+  const faviconSrc =
+    stage === 'api'
+      ? `/api/favicon?u=${encodeURIComponent(targetOriginUrl)}`
+      : `${targetOriginUrl}favicon.ico`;
 
   return (
     <span
@@ -60,7 +90,7 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
+        onError={() => setStage((prev) => (prev === 'api' ? 'direct' : 'fallback'))}
         className={`${imgSize} object-contain`}
       />
     </span>

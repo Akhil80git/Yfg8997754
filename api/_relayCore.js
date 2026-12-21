@@ -300,7 +300,7 @@ function isPrivateIp(ip) {
   return true;
 }
 
-async function validateExternalUrl(rawUrl, requestHost) {
+export async function validateExternalUrl(rawUrl, requestHost) {
   let parsed;
   try {
     parsed = new URL(rawUrl);

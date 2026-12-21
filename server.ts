@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import { handleFaviconRequest } from './api/_faviconCore.js';
 import { handleRelayByUrl } from './api/_relayCore.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -28,6 +29,16 @@ async function startServer() {
     }
     const body = Buffer.isBuffer(req.body) ? req.body : undefined;
     void handleRelayByUrl(targetUrl, req, res, body);
+  });
+
+  // Real favicon/logo resolver endpoint: /api/favicon?u=<encoded-url>
+  app.get('/api/favicon', (req: Request, res: Response) => {
+    const targetUrl = typeof req.query.u === 'string' ? req.query.u : '';
+    if (!targetUrl) {
+      res.status(400).send('Missing target URL parameter.');
+      return;
+    }
+    void handleFaviconRequest(targetUrl, req, res);
   });
 
   // Referer fallback for any missed root-relative request from inside a relayed iframe
