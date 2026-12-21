@@ -86,6 +86,7 @@ export function SiteViewport({
     dragging: boolean;
     dismissing: boolean;
   } | null>(null);
+  const [isHoldingHandle, setIsHoldingHandle] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -100,7 +101,27 @@ export function SiteViewport({
     moved: boolean;
     dy: number;
   } | null>(null);
-  const handleSwipeRef = useRef<{ startY: number; triggered: boolean } | null>(null);
+  const handleSwipeRef = useRef<{
+    startY: number;
+    triggered: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
+
+  const clearHandleGesture = () => {
+    if (handleSwipeRef.current?.timer) {
+      clearTimeout(handleSwipeRef.current.timer);
+    }
+    handleSwipeRef.current = null;
+    setIsHoldingHandle(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (handleSwipeRef.current?.timer) {
+        clearTimeout(handleSwipeRef.current.timer);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!openSiteId) {
@@ -673,42 +694,72 @@ export function SiteViewport({
         </div>
       )}
 
-      {/* Bottom Center Transparent 2-Line Handle (visible whenever a site is open) */}
+      {/* Invisible Bottom-Edge Hold/Swipe Zone (stays hidden while chatting; opens tabs on hold or swipe up) */}
       {!isRecentsOpen && openSiteId && (
-        <button
-          type="button"
-          onClick={onOpenRecents}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Hold or swipe up to open tabs"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onOpenRecents();
+            }
+          }}
           onPointerDown={(e) => {
             e.stopPropagation();
-            handleSwipeRef.current = { startY: e.clientY, triggered: false };
+            clearHandleGesture();
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore if capture is unsupported
+            }
+            setIsHoldingHandle(true);
+            const timer = setTimeout(() => {
+              if (!handleSwipeRef.current || handleSwipeRef.current.triggered) return;
+              handleSwipeRef.current.triggered = true;
+              setIsHoldingHandle(false);
+              try {
+                navigator.vibrate?.(20);
+              } catch {
+                // Ignore if vibrate is blocked
+              }
+              onOpenRecents();
+            }, 320);
+            handleSwipeRef.current = { startY: e.clientY, triggered: false, timer };
           }}
           onPointerMove={(e) => {
             const swipe = handleSwipeRef.current;
             if (!swipe || swipe.triggered) return;
-            if (e.clientY - swipe.startY < -24) {
+            if (e.clientY - swipe.startY < -20) {
+              if (swipe.timer) clearTimeout(swipe.timer);
+              swipe.timer = null;
               swipe.triggered = true;
+              setIsHoldingHandle(false);
+              try {
+                navigator.vibrate?.(20);
+              } catch {
+                // Ignore if vibrate is blocked
+              }
               onOpenRecents();
             }
           }}
-          onPointerUp={() => {
-            handleSwipeRef.current = null;
-          }}
-          onPointerCancel={() => {
-            handleSwipeRef.current = null;
-          }}
-          aria-label="Open tabs switcher"
-          title="Open tabs"
-          className="absolute bottom-[max(4px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 px-4 py-2 bg-transparent border-0 flex flex-col items-center justify-center gap-[4px] select-none touch-none opacity-85 hover:opacity-100 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 rounded-lg"
+          onPointerUp={clearHandleGesture}
+          onPointerCancel={clearHandleGesture}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`absolute bottom-0 left-1/2 -translate-x-1/2 z-30 w-28 h-[18px] pb-[max(2px,env(safe-area-inset-bottom))] bg-transparent border-0 flex flex-col items-center justify-end gap-[3px] select-none touch-none transition-opacity duration-150 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 rounded-t-lg ${
+            isHoldingHandle ? 'opacity-90' : 'opacity-0'
+          }`}
         >
           <span
             aria-hidden="true"
-            className="block w-9 h-[3px] rounded-full bg-sky-200/80 shadow-[0_1px_4px_rgba(8,47,73,0.45)]"
+            className="block w-9 h-[3px] rounded-full bg-sky-200/85 shadow-[0_1px_4px_rgba(8,47,73,0.45)]"
           />
           <span
             aria-hidden="true"
-            className="block w-5 h-[3px] rounded-full bg-cyan-200/75 shadow-[0_1px_4px_rgba(8,47,73,0.45)]"
+            className="block w-5 h-[3px] rounded-full bg-cyan-200/80 shadow-[0_1px_4px_rgba(8,47,73,0.45)]"
           />
-        </button>
+        </div>
       )}
     </div>
   );
