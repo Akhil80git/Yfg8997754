@@ -18,6 +18,12 @@
     margin: 0;
     padding: 0;
   }
+
+  html.wd-lp-lock {
+    -webkit-user-select: none !important;
+    user-select: none !important;
+    -webkit-touch-callout: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

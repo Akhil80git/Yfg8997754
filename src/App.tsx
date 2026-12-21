@@ -228,21 +228,54 @@ export default function App() {
     };
   }, [isMoreMenuOpen]);
 
-  // Press-and-hold (touch/pen ~480ms) anywhere in WebDock opens the Open Tabs switcher
+  // Press-and-hold (touch/pen ~380ms) anywhere in WebDock opens the Open Tabs switcher
   useEffect(() => {
     if (isRecentsOpen) return;
 
-    const HOLD_MS = 500;
+    const HOLD_MS = 380;
     const MOVE_LIMIT_PX = 14;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let unlockTimer: ReturnType<typeof setTimeout> | null = null;
+    let startAt = 0;
     let startX = 0;
     let startY = 0;
+    let fired = false;
     let suppressUntil = 0;
+
+    const clearSelectionNow = () => {
+      try {
+        window.getSelection?.()?.removeAllRanges?.();
+      } catch {
+        // Ignore selection errors
+      }
+    };
+
+    const setLock = (on: boolean) => {
+      if (on) {
+        if (unlockTimer) {
+          clearTimeout(unlockTimer);
+          unlockTimer = null;
+        }
+        document.documentElement.classList.add('wd-lp-lock');
+      } else {
+        document.documentElement.classList.remove('wd-lp-lock');
+      }
+    };
 
     const clearTimer = () => {
       if (timer) {
         clearTimeout(timer);
         timer = null;
+      }
+      if (!fired) {
+        setLock(false);
+      } else {
+        if (unlockTimer) clearTimeout(unlockTimer);
+        unlockTimer = setTimeout(() => {
+          unlockTimer = null;
+          fired = false;
+          setLock(false);
+        }, 450);
       }
     };
 
@@ -253,20 +286,24 @@ export default function App() {
       );
     };
 
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
-      if (isEditableTarget(e.target)) return;
-      clearTimer();
-      startX = e.clientX;
-      startY = e.clientY;
+    const startHold = (x: number, y: number, target: EventTarget | null) => {
+      if (isEditableTarget(target)) return;
+      const now = Date.now();
+      if (timer && now - startAt < 80) return;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      startAt = now;
+      startX = x;
+      startY = y;
+      fired = false;
+      setLock(true);
       timer = setTimeout(() => {
         timer = null;
-        suppressUntil = Date.now() + 800;
-        try {
-          window.getSelection?.()?.removeAllRanges?.();
-        } catch {
-          // Ignore selection errors
-        }
+        fired = true;
+        suppressUntil = Date.now() + 1200;
+        clearSelectionNow();
         try {
           navigator.vibrate?.(20);
         } catch {
@@ -276,18 +313,54 @@ export default function App() {
       }, HOLD_MS);
     };
 
-    const onPointerMove = (e: PointerEvent) => {
+    const moveHold = (x: number, y: number) => {
       if (!timer) return;
-      if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_LIMIT_PX) {
+      if (Math.hypot(x - startX, y - startY) > MOVE_LIMIT_PX) {
         clearTimer();
       }
     };
 
-    const onPointerEnd = () => clearTimer();
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      startHold(e.clientX, e.clientY, e.target);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      moveHold(e.clientX, e.clientY);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        clearTimer();
+        return;
+      }
+      startHold(e.touches[0].clientX, e.touches[0].clientY, e.target);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!e.touches[0]) return;
+      moveHold(e.touches[0].clientX, e.touches[0].clientY);
+    };
+
+    const onSelectStartCapture = (e: Event) => {
+      if (isEditableTarget(e.target)) return;
+      if (timer || fired || Date.now() < suppressUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        clearSelectionNow();
+      }
+    };
+
+    const onSelectionChange = () => {
+      if (timer || fired || Date.now() < suppressUntil) {
+        clearSelectionNow();
+      }
+    };
 
     const onContextMenuCapture = (e: MouseEvent) => {
       if (isEditableTarget(e.target)) return;
-      if (timer || Date.now() < suppressUntil) {
+      if (timer || fired || Date.now() < suppressUntil) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -301,27 +374,35 @@ export default function App() {
       }
     };
 
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length > 1) clearTimer();
-    };
-
     window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
-    window.addEventListener('pointerup', onPointerEnd, { passive: true, capture: true });
-    window.addEventListener('pointercancel', onPointerEnd, { passive: true, capture: true });
-    window.addEventListener('scroll', onPointerEnd, { passive: true, capture: true });
+    window.addEventListener('pointerup', clearTimer, { passive: true, capture: true });
+    window.addEventListener('pointercancel', clearTimer, { passive: true, capture: true });
     window.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true, capture: true });
+    window.addEventListener('touchend', clearTimer, { passive: true, capture: true });
+    window.addEventListener('touchcancel', clearTimer, { passive: true, capture: true });
+    window.addEventListener('scroll', clearTimer, { passive: true, capture: true });
+    window.addEventListener('selectstart', onSelectStartCapture, true);
+    document.addEventListener('selectionchange', onSelectionChange, true);
     window.addEventListener('contextmenu', onContextMenuCapture, true);
     window.addEventListener('click', onClickCapture, true);
 
     return () => {
-      clearTimer();
+      if (timer) clearTimeout(timer);
+      if (unlockTimer) clearTimeout(unlockTimer);
+      setLock(false);
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('pointermove', onPointerMove, true);
-      window.removeEventListener('pointerup', onPointerEnd, true);
-      window.removeEventListener('pointercancel', onPointerEnd, true);
-      window.removeEventListener('scroll', onPointerEnd, true);
+      window.removeEventListener('pointerup', clearTimer, true);
+      window.removeEventListener('pointercancel', clearTimer, true);
       window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('touchmove', onTouchMove, true);
+      window.removeEventListener('touchend', clearTimer, true);
+      window.removeEventListener('touchcancel', clearTimer, true);
+      window.removeEventListener('scroll', clearTimer, true);
+      window.removeEventListener('selectstart', onSelectStartCapture, true);
+      document.removeEventListener('selectionchange', onSelectionChange, true);
       window.removeEventListener('contextmenu', onContextMenuCapture, true);
       window.removeEventListener('click', onClickCapture, true);
     };

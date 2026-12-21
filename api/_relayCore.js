@@ -590,13 +590,64 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
   }, { passive: true });
   window.addEventListener("pagehide", sendScrollSnapshot);
 
-  // Press-and-hold (touch ~500ms) inside Relay opens WebDock's Recent Apps switcher
+  // Press-and-hold (touch ~380ms) inside Relay opens WebDock's Recent Apps switcher
+  // before Android Chrome's native Copy/Share/Select-all popup triggers (~400-500ms).
   var lpTimer = null;
+  var lpUnlockTimer = null;
+  var lpStartAt = 0;
   var lpX = 0;
   var lpY = 0;
+  var lpTarget = null;
+  var lpFired = false;
   var lpSuppressUntil = 0;
-  function clearLp(){
+  var lpStyleReady = false;
+  var LP_HOLD_MS = 380;
+  var LP_MOVE_PX = 14;
+
+  function ensureLpStyle(){
+    if (lpStyleReady) return;
+    try {
+      var parent = document.head || document.documentElement;
+      if (!parent) return;
+      if (!document.querySelector('style[data-webdock="lp-style"]')) {
+        var st = document.createElement("style");
+        st.setAttribute("data-webdock", "lp-style");
+        st.textContent = "html.wd-lp-lock{ -webkit-user-select:none !important; user-select:none !important; -webkit-touch-callout:none !important; }";
+        parent.appendChild(st);
+      }
+      lpStyleReady = true;
+    } catch (e) {}
+  }
+  function setLpLock(on){
+    try {
+      if (on) {
+        ensureLpStyle();
+        if (lpUnlockTimer) { clearTimeout(lpUnlockTimer); lpUnlockTimer = null; }
+        document.documentElement.classList.add("wd-lp-lock");
+      } else {
+        document.documentElement.classList.remove("wd-lp-lock");
+      }
+    } catch (e) {}
+  }
+  function clearSelectionNow(){
+    try {
+      var sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    } catch (e) {}
+  }
+  function clearLp(unlockNow){
     if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
+    lpTarget = null;
+    if (unlockNow && !lpFired) {
+      setLpLock(false);
+    } else if (lpFired) {
+      if (lpUnlockTimer) clearTimeout(lpUnlockTimer);
+      lpUnlockTimer = setTimeout(function(){
+        lpUnlockTimer = null;
+        lpFired = false;
+        setLpLock(false);
+      }, 450);
+    }
   }
   function isEditableEl(el){
     if (!el || !el.closest) return false;
@@ -620,39 +671,85 @@ function buildInjectedClientScript(targetUrl, initialJsCookies = []) {
   }
   function startLp(x, y, target){
     if (isEditableEl(target)) return;
-    clearLp();
+    var now = Date.now();
+    // Deduplicate touchstart + pointerdown firing for the same single touch
+    if (lpTimer && now - lpStartAt < 80) return;
+    if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
+    lpStartAt = now;
     lpX = x;
     lpY = y;
+    lpTarget = target || null;
+    lpFired = false;
+    setLpLock(true);
     lpTimer = setTimeout(function(){
       lpTimer = null;
-      lpSuppressUntil = Date.now() + 800;
-      try {
-        var sel = window.getSelection && window.getSelection();
-        if (sel && sel.removeAllRanges) sel.removeAllRanges();
-      } catch (e) {}
+      lpFired = true;
+      lpSuppressUntil = Date.now() + 1200;
+      clearSelectionNow();
       try {
         var destWin = findWebDockHost();
         if (destWin && destWin !== window) {
           destWin.postMessage({ type: "webdock:open-recents" }, APP_ORIGIN);
         }
       } catch (e) {}
-    }, 500);
+    }, LP_HOLD_MS);
   }
+  function moveLp(x, y){
+    if (!lpTimer) return;
+    var dx = x - lpX;
+    var dy = y - lpY;
+    if (Math.sqrt(dx * dx + dy * dy) > LP_MOVE_PX) clearLp(true);
+  }
+  ensureLpStyle();
   window.addEventListener("touchstart", function(ev){
-    if (!ev.touches || ev.touches.length !== 1) { clearLp(); return; }
+    if (!ev.touches || ev.touches.length !== 1) { clearLp(true); return; }
     startLp(ev.touches[0].clientX, ev.touches[0].clientY, ev.target);
   }, { passive: true, capture: true });
-  window.addEventListener("touchmove", function(ev){
-    if (!lpTimer || !ev.touches || !ev.touches[0]) return;
-    var dx = ev.touches[0].clientX - lpX;
-    var dy = ev.touches[0].clientY - lpY;
-    if (Math.sqrt(dx * dx + dy * dy) > 14) clearLp();
+  window.addEventListener("pointerdown", function(ev){
+    if (ev.pointerType !== "touch" && ev.pointerType !== "pen") return;
+    startLp(ev.clientX, ev.clientY, ev.target);
   }, { passive: true, capture: true });
-  window.addEventListener("touchend", clearLp, { passive: true, capture: true });
-  window.addEventListener("touchcancel", clearLp, { passive: true, capture: true });
-  window.addEventListener("scroll", clearLp, { passive: true, capture: true });
+  window.addEventListener("touchmove", function(ev){
+    if (!ev.touches || !ev.touches[0]) return;
+    moveLp(ev.touches[0].clientX, ev.touches[0].clientY);
+  }, { passive: true, capture: true });
+  window.addEventListener("pointermove", function(ev){
+    if (ev.pointerType !== "touch" && ev.pointerType !== "pen") return;
+    moveLp(ev.clientX, ev.clientY);
+  }, { passive: true, capture: true });
+  window.addEventListener("touchend", function(){ clearLp(true); }, { passive: true, capture: true });
+  window.addEventListener("pointerup", function(){ clearLp(true); }, { passive: true, capture: true });
+  window.addEventListener("touchcancel", function(){ clearLp(true); }, { passive: true, capture: true });
+  window.addEventListener("pointercancel", function(){ clearLp(true); }, { passive: true, capture: true });
+  window.addEventListener("scroll", function(ev){
+    if (!lpTimer) return;
+    var t = ev.target;
+    if (
+      t === document ||
+      t === window ||
+      t === document.documentElement ||
+      t === document.body ||
+      (t && lpTarget && t.contains && t.contains(lpTarget))
+    ) {
+      clearLp(true);
+    }
+  }, { passive: true, capture: true });
+  window.addEventListener("selectstart", function(ev){
+    if (isEditableEl(ev.target)) return;
+    if (lpTimer || lpFired || Date.now() < lpSuppressUntil) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      clearSelectionNow();
+    }
+  }, true);
+  document.addEventListener("selectionchange", function(){
+    if (lpTimer || lpFired || Date.now() < lpSuppressUntil) {
+      clearSelectionNow();
+    }
+  }, true);
   window.addEventListener("contextmenu", function(ev){
-    if (lpTimer || Date.now() < lpSuppressUntil) {
+    if (isEditableEl(ev.target)) return;
+    if (lpTimer || lpFired || Date.now() < lpSuppressUntil) {
       ev.preventDefault();
       ev.stopPropagation();
     }
