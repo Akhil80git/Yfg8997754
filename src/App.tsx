@@ -12,6 +12,7 @@ import {
   Shield,
   Smartphone,
 } from 'lucide-react';
+import { DesktopSiteSidebar } from './components/DesktopSiteSidebar';
 import { EditSitesView } from './components/EditSitesView';
 import { HistoryNavBar } from './components/HistoryNavBar';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -1063,39 +1064,47 @@ export default function App() {
         onClearHistory={handleClearHistory}
       />
 
-      {/* Main Content Area: View Grid, Edit Panel, and Live Keep-Alive Frames */}
+      {/* Main Content Area: Left Workspace + Always-Visible Right Vertical Sidebar on Desktop */}
       <main className="flex-1 flex min-h-0 relative overflow-hidden">
-        {screen === 'edit' ? (
-          <EditSitesView
-            sites={sites}
-            onAddSite={handleAddSite}
-            onImportSites={handleImportSites}
-            onUpdateSite={handleUpdateSite}
-            onDeleteSite={handleDeleteSite}
-            onClearAllSites={handleClearAllSites}
-          />
-        ) : (
-          <ViewSitesGrid
-            sites={sites}
-            onOpenSite={handleOpenSite}
-            onGoToEdit={navigateToEdit}
-          />
-        )}
+        <div className="flex-1 min-w-0 flex relative overflow-hidden">
+          {screen === 'edit' ? (
+            <EditSitesView
+              sites={sites}
+              onAddSite={handleAddSite}
+              onImportSites={handleImportSites}
+              onUpdateSite={handleUpdateSite}
+              onDeleteSite={handleDeleteSite}
+              onClearAllSites={handleClearAllSites}
+            />
+          ) : (
+            <ViewSitesGrid
+              sites={sites}
+              onOpenSite={handleOpenSite}
+              onGoToEdit={navigateToEdit}
+            />
+          )}
 
-        <SiteViewport
+          <SiteViewport
+            sites={sites}
+            history={history}
+            mountedIds={mountedIds}
+            openSiteId={openSiteId}
+            isRecentsOpen={isRecentsOpen}
+            reloadTokens={reloadTokens}
+            resumeUrls={resumeUrls}
+            resumeScrolls={resumeScrolls}
+            onSelectHistoryEntry={handleResumeHistory}
+            onRemoveHistoryEntry={handleRemoveHistoryEntry}
+            onClearHistory={handleClearHistory}
+            onOpenRecents={openRecentsCarousel}
+            onCloseRecents={closeRecentsCarousel}
+          />
+        </div>
+
+        <DesktopSiteSidebar
           sites={sites}
-          history={history}
-          mountedIds={mountedIds}
-          openSiteId={openSiteId}
-          isRecentsOpen={isRecentsOpen}
-          reloadTokens={reloadTokens}
-          resumeUrls={resumeUrls}
-          resumeScrolls={resumeScrolls}
-          onSelectHistoryEntry={handleResumeHistory}
-          onRemoveHistoryEntry={handleRemoveHistoryEntry}
-          onClearHistory={handleClearHistory}
-          onOpenRecents={openRecentsCarousel}
-          onCloseRecents={closeRecentsCarousel}
+          activeSiteId={openSiteId}
+          onOpenSite={handleOpenSite}
         />
       </main>
     </div>
