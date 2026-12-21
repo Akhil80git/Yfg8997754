@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { memo, useDeferredValue, useMemo, useState, type FormEvent } from 'react';
 import {
   Check,
   ExternalLink,
@@ -42,7 +42,7 @@ const MODE_OPTIONS: Array<{ mode: FrameMode; label: string; icon: typeof Externa
 
 const INITIAL_EDIT_LIST_LIMIT = 60;
 
-export function EditSitesView({
+export const EditSitesView = memo(function EditSitesView({
   sites,
   onAddSite,
   onImportSites,
@@ -55,6 +55,7 @@ export function EditSitesView({
   const [modeInput, setModeInput] = useState<FrameMode>('tab');
   const [addError, setAddError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
   const [showAllSites, setShowAllSites] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
@@ -107,20 +108,22 @@ export function EditSitesView({
     setEditError(null);
   };
 
-  const filteredSites = sites.filter((site) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return site.name.toLowerCase().includes(q) || site.url.toLowerCase().includes(q);
-  });
+  const filteredSites = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    if (!q) return sites;
+    return sites.filter(
+      (site) => site.name.toLowerCase().includes(q) || site.url.toLowerCase().includes(q)
+    );
+  }, [sites, deferredSearch]);
 
   const visibleSites =
-    showAllSites || searchQuery.trim()
+    showAllSites || deferredSearch.trim()
       ? filteredSites
       : filteredSites.slice(0, INITIAL_EDIT_LIST_LIMIT);
   const hiddenCount = filteredSites.length - visibleSites.length;
 
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-50">
+    <div className="flex-1 overflow-y-auto wd-scroll-gpu bg-slate-50">
       <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-6">
         {/* Add New Website Card */}
         <section
@@ -409,7 +412,7 @@ export function EditSitesView({
                 return (
                   <div
                     key={site.id}
-                    className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex items-center gap-3"
+                    className="wd-card-cv bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex items-center gap-3"
                   >
                     <SiteFavicon url={site.url} name={site.name} size="md" />
                     <div className="min-w-0 flex-1">
@@ -466,4 +469,4 @@ export function EditSitesView({
       </div>
     </div>
   );
-}
+});

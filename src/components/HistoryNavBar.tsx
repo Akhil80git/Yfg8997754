@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { ExternalLink, History, Trash2, X } from 'lucide-react';
 import type { HistoryEntry } from '../types';
 import { SiteFavicon } from './SiteFavicon';
@@ -11,7 +11,7 @@ interface HistoryNavBarProps {
   onClearHistory: () => void;
 }
 
-export function HistoryNavBar({
+export const HistoryNavBar = memo(function HistoryNavBar({
   entries,
   activeSiteId,
   onSelectEntry,
@@ -24,9 +24,11 @@ export function HistoryNavBar({
   useEffect(() => {
     if (!activeSiteId) return;
     const node = itemRefs.current[activeSiteId];
-    if (node) {
-      node.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-    }
+    if (!node) return;
+    const raf = requestAnimationFrame(() => {
+      node.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(raf);
   }, [activeSiteId]);
 
   return (
@@ -34,7 +36,7 @@ export function HistoryNavBar({
       aria-label="Recent sites switcher"
       className="shrink-0 bg-white border-b border-slate-200 z-20"
     >
-      <div className="h-11 px-2.5 sm:px-4 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="h-11 px-2.5 sm:px-4 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden wd-scroll-gpu [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {entries.length === 0 ? (
           <div className="flex items-center gap-1.5 text-xs text-slate-400 whitespace-nowrap select-none">
             <History className="w-3.5 h-3.5 shrink-0" />
@@ -136,4 +138,4 @@ export function HistoryNavBar({
       </div>
     </nav>
   );
-}
+});

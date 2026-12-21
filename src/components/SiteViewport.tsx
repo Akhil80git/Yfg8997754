@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { ExternalLink, Globe, Monitor, Shield, X } from 'lucide-react';
 import type { HistoryEntry, SiteItem } from '../types';
 import { getDisplayHost, resolveSiteFrameTarget } from '../utils/url';
@@ -60,7 +60,7 @@ function formatRelativeTime(timestamp: number): string {
   return `${Math.floor(diffHr / 24)}d ago`;
 }
 
-export function SiteViewport({
+export const SiteViewport = memo(function SiteViewport({
   sites,
   history,
   mountedIds,
@@ -239,6 +239,30 @@ export function SiteViewport({
     }
   };
 
+  const siteMap = useMemo(() => new Map(sites.map((s) => [s.id, s])), [sites]);
+  const mountedSet = useMemo(() => new Set(mountedIds), [mountedIds]);
+
+  // Compute ordered slots: all history entries, plus any mounted site missing from history
+  const slotEntries = useMemo(() => {
+    const entries: HistoryEntry[] = [...history];
+    for (const mId of mountedIds) {
+      if (!entries.some((h) => h.siteId === mId)) {
+        const site = siteMap.get(mId);
+        if (site) {
+          entries.unshift({
+            siteId: site.id,
+            name: site.name,
+            url: site.url,
+            lastUrl: site.url,
+            mode: resolveSiteFrameTarget(site.url, site.mode, site.previewMode).activeMode,
+            visitedAt: Date.now(),
+          });
+        }
+      }
+    }
+    return entries;
+  }, [history, mountedIds, siteMap]);
+
   const hasMounted = mountedIds.length > 0;
   if (!hasMounted && !isRecentsOpen) {
     return null;
@@ -246,26 +270,6 @@ export function SiteViewport({
 
   // Keep the exact same DOM hierarchy for iframes in BOTH normal and Recents modes
   // so opening Recents never reloads a running Relay or Direct site!
-  const siteMap = new Map(sites.map((s) => [s.id, s]));
-  const mountedSet = new Set(mountedIds);
-
-  // Compute ordered slots: all history entries, plus any mounted site missing from history
-  const slotEntries: HistoryEntry[] = [...history];
-  for (const mId of mountedIds) {
-    if (!slotEntries.some((h) => h.siteId === mId)) {
-      const site = siteMap.get(mId);
-      if (site) {
-        slotEntries.unshift({
-          siteId: site.id,
-          name: site.name,
-          url: site.url,
-          lastUrl: site.url,
-          mode: resolveSiteFrameTarget(site.url, site.mode, site.previewMode).activeMode,
-          visitedAt: Date.now(),
-        });
-      }
-    }
-  }
 
   // Estimate card dimensions for desktop-scaled live iframes inside Recents
   const estimatedCardWidth =
@@ -286,11 +290,11 @@ export function SiteViewport({
       }}
       className={
         isRecentsOpen
-          ? 'fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xl flex flex-col'
-          : `absolute inset-0 bg-white overflow-hidden transition-opacity duration-150 ${
+          ? 'fixed inset-0 z-50 bg-slate-950/90 flex flex-col'
+          : `absolute inset-0 bg-white overflow-hidden transition-opacity duration-100 ${
               openSiteId
-                ? 'opacity-100 pointer-events-auto z-20'
-                : 'opacity-0 pointer-events-none z-0'
+                ? 'opacity-100 visible pointer-events-auto z-20'
+                : 'opacity-0 invisible pointer-events-none z-0'
             }`
       }
       aria-hidden={!isRecentsOpen && !openSiteId}
@@ -330,7 +334,7 @@ export function SiteViewport({
         }}
         className={
           isRecentsOpen
-            ? 'flex-1 min-h-0 flex items-center gap-5 overflow-x-auto snap-x snap-mandatory px-[11vw] sm:px-[calc(50vw-170px)] py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+            ? 'flex-1 min-h-0 flex items-center gap-5 overflow-x-auto snap-x snap-mandatory wd-scroll-gpu px-[11vw] sm:px-[calc(50vw-170px)] py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
             : 'relative w-full h-full'
         }
       >
@@ -406,12 +410,14 @@ export function SiteViewport({
             : undefined;
 
           const wrapperClass = isRecentsOpen
-            ? 'snap-center shrink-0 w-[78vw] max-w-[340px] flex flex-col gap-2 touch-pan-x'
+            ? `snap-center shrink-0 w-[78vw] max-w-[340px] flex flex-col gap-2 touch-pan-x [contain:layout_style] ${
+                activeDrag?.dragging ? 'will-change-transform' : ''
+              }`
             : isMounted
               ? `absolute inset-0 w-full h-full ${
                   isActive
-                    ? 'opacity-100 pointer-events-auto z-10'
-                    : 'opacity-0 pointer-events-none z-0'
+                    ? 'opacity-100 visible pointer-events-auto z-10'
+                    : 'opacity-0 invisible pointer-events-none z-0'
                 }`
               : 'hidden';
 
@@ -677,7 +683,7 @@ export function SiteViewport({
               }}
               aria-label="Clear all open tabs"
               title="Clear all"
-              className="w-14 h-14 rounded-full bg-white/25 hover:bg-white/35 active:scale-95 border border-white/25 text-white shadow-xl backdrop-blur-md inline-flex items-center justify-center transition-all"
+              className="w-14 h-14 rounded-full bg-white/25 hover:bg-white/35 active:scale-95 border border-white/25 text-white shadow-xl inline-flex items-center justify-center transition-transform duration-100"
             >
               <X className="w-6 h-6" />
             </button>
@@ -686,7 +692,7 @@ export function SiteViewport({
               type="button"
               onClick={onCloseRecents}
               aria-label="Close tabs switcher"
-              className="w-14 h-14 rounded-full bg-white/20 hover:bg-white/30 border border-white/20 text-white shadow-xl inline-flex items-center justify-center transition-all"
+              className="w-14 h-14 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 border border-white/20 text-white shadow-xl inline-flex items-center justify-center transition-transform duration-100"
             >
               <X className="w-6 h-6" />
             </button>
@@ -763,4 +769,4 @@ export function SiteViewport({
       )}
     </div>
   );
-}
+});

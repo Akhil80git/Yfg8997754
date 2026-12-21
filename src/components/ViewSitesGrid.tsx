@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useState } from 'react';
 import { ExternalLink, Globe, Pencil, Search, Shield, X } from 'lucide-react';
 import type { SiteItem } from '../types';
 import { getDisplayHost, resolveSiteFrameTarget } from '../utils/url';
@@ -12,22 +12,31 @@ interface ViewSitesGridProps {
 
 const INITIAL_RENDER_LIMIT = 90;
 
-export function ViewSitesGrid({
+export const ViewSitesGrid = memo(function ViewSitesGrid({
   sites,
   onOpenSite,
   onGoToEdit,
 }: ViewSitesGridProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
+  const deferredQuery = useDeferredValue(searchQuery);
+
+  const indexedSites = useMemo(
+    () =>
+      sites.map((site) => ({
+        site,
+        host: getDisplayHost(site.url),
+        activeMode: resolveSiteFrameTarget(site.url, site.mode).activeMode,
+        searchBlob: `${site.name} ${site.url}`.toLowerCase(),
+      })),
+    [sites]
+  );
 
   const filteredSites = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return sites;
-    return sites.filter(
-      (site) =>
-        site.name.toLowerCase().includes(q) || site.url.toLowerCase().includes(q)
-    );
-  }, [sites, searchQuery]);
+    const q = deferredQuery.trim().toLowerCase();
+    if (!q) return indexedSites;
+    return indexedSites.filter((item) => item.searchBlob.includes(q));
+  }, [indexedSites, deferredQuery]);
 
   if (sites.length === 0) {
     return (
@@ -56,13 +65,13 @@ export function ViewSitesGrid({
   }
 
   const visibleSites =
-    showAll || searchQuery.trim()
+    showAll || deferredQuery.trim()
       ? filteredSites
       : filteredSites.slice(0, INITIAL_RENDER_LIMIT);
   const hiddenCount = filteredSites.length - visibleSites.length;
 
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-6">
+    <div className="flex-1 overflow-y-auto wd-scroll-gpu bg-slate-50 p-4 sm:p-6">
       <div className="max-w-4xl mx-auto space-y-3">
         {sites.length > 8 && (
           <div className="flex items-center gap-2.5">
@@ -103,8 +112,7 @@ export function ViewSitesGrid({
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {visibleSites.map((site) => {
-                const { activeMode } = resolveSiteFrameTarget(site.url, site.mode);
+              {visibleSites.map(({ site, host, activeMode }) => {
                 const isTabMode = activeMode === 'tab';
 
                 const cardInner = (
@@ -115,7 +123,7 @@ export function ViewSitesGrid({
                         {site.name}
                       </p>
                       <p className="text-xs font-mono text-slate-500 truncate mt-0.5">
-                        {getDisplayHost(site.url)}
+                        {host}
                       </p>
                     </div>
                     {isTabMode ? (
@@ -138,7 +146,7 @@ export function ViewSitesGrid({
                 );
 
                 const className =
-                  'min-h-[68px] px-4 py-3 bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 active:scale-[0.99] rounded-2xl flex items-center gap-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+                  'wd-card-cv min-h-[68px] px-4 py-3 bg-white border border-slate-200 hover:border-blue-200 hover:bg-blue-50/40 active:scale-[0.985] rounded-2xl flex items-center gap-3 text-left transition-colors transition-transform duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
 
                 return isTabMode ? (
                   <a
@@ -180,4 +188,4 @@ export function ViewSitesGrid({
       </div>
     </div>
   );
-}
+});

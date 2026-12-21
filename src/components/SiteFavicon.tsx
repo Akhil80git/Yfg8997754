@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { getCachedFavicon, resolveFaviconUrl } from '../utils/faviconCache';
 import { getDisplayHost } from '../utils/url';
 
@@ -44,10 +44,11 @@ function getSafeTargetUrl(rawUrl: string): string | null {
   }
 }
 
-export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
-  const host = getDisplayHost(url);
-  const targetOriginUrl = getSafeTargetUrl(url);
-  const initial = (name.trim() || host || 'W').charAt(0).toUpperCase();
+export const SiteFavicon = memo(function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
+  const host = useMemo(() => getDisplayHost(url), [url]);
+  const targetOriginUrl = useMemo(() => getSafeTargetUrl(url), [url]);
+  const initial = useMemo(() => (name.trim() || host || 'W').charAt(0).toUpperCase(), [name, host]);
+  const colorClass = useMemo(() => getColorClass(name || host), [name, host]);
   const rootRef = useRef<HTMLSpanElement | null>(null);
 
   const [inView, setInView] = useState<boolean>(() => {
@@ -145,7 +146,7 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
       <span
         ref={rootRef}
         aria-hidden="true"
-        className={`${boxSize} shrink-0 inline-flex items-center justify-center font-semibold border ${getColorClass(name || host)}`}
+        className={`${boxSize} shrink-0 inline-flex items-center justify-center font-semibold border ${colorClass}`}
       >
         {initial}
       </span>
@@ -165,6 +166,7 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
       <img
         src={imgSrc}
         alt=""
+        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => {
@@ -174,4 +176,4 @@ export function SiteFavicon({ url, name, size = 'md' }: SiteFaviconProps) {
       />
     </span>
   );
-}
+});

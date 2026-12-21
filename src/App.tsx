@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -102,22 +102,49 @@ export default function App() {
 
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
-  // Persist sites and history locally
+  // Debounce localStorage writes so rapid scrolling & switching never stall the main thread
+  const sitesRef = useRef(sites);
+  const historyRef = useRef(history);
+  sitesRef.current = sites;
+  historyRef.current = history;
+
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_SITES_KEY, JSON.stringify(sites));
-    } catch {
-      // Ignore storage quota errors
-    }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_SITES_KEY, JSON.stringify(sites));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 250);
+    return () => clearTimeout(timer);
   }, [sites]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(history));
-    } catch {
-      // Ignore storage quota errors
-    }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(history));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 600);
+    return () => clearTimeout(timer);
   }, [history]);
+
+  useEffect(() => {
+    const flush = () => {
+      try {
+        localStorage.setItem(STORAGE_SITES_KEY, JSON.stringify(sitesRef.current));
+        localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(historyRef.current));
+      } catch {
+        // Ignore storage quota errors
+      }
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
 
   // Seed initial History API entry so mobile Back button / edge swipe works inside WebDock
   useEffect(() => {
@@ -470,36 +497,49 @@ export default function App() {
               ? event.data.previewText.trim().slice(0, 60)
               : undefined;
 
-          setHistory((prev) =>
-            prev.map((item) =>
-              item.siteId === openSiteId
-                ? {
-                    ...item,
-                    lastUrl: nextUrl,
-                    scrollY:
-                      event.data.type === 'webdock:scroll'
-                        ? nextScroll
-                        : item.lastUrl === nextUrl
-                          ? item.scrollY
-                          : 0,
-                    scrollPct:
-                      nextPct !== undefined
-                        ? nextPct
-                        : item.lastUrl === nextUrl
-                          ? item.scrollPct
-                          : 0,
-                    pageTitle: nextTitle || (item.lastUrl === nextUrl ? item.pageTitle : undefined),
-                    previewHeading:
-                      nextHeading || (item.lastUrl === nextUrl ? item.previewHeading : undefined),
-                    previewSnippet:
-                      nextSnippet || (item.lastUrl === nextUrl ? item.previewSnippet : undefined),
-                    previewBg: nextBg || (item.lastUrl === nextUrl ? item.previewBg : undefined),
-                    previewText: nextText || (item.lastUrl === nextUrl ? item.previewText : undefined),
-                    visitedAt: Date.now(),
-                  }
-                : item
-            )
-          );
+          setHistory((prev) => {
+            const idx = prev.findIndex((item) => item.siteId === openSiteId);
+            if (idx === -1) return prev;
+            const curr = prev[idx];
+            const isScrollEvent = event.data.type === 'webdock:scroll';
+            const sameUrl = curr.lastUrl === nextUrl;
+            const resolvedScrollY = isScrollEvent ? nextScroll : sameUrl ? curr.scrollY : 0;
+            const resolvedScrollPct =
+              nextPct !== undefined ? nextPct : sameUrl ? curr.scrollPct : 0;
+            const resolvedTitle = nextTitle || (sameUrl ? curr.pageTitle : undefined);
+            const resolvedHeading = nextHeading || (sameUrl ? curr.previewHeading : undefined);
+            const resolvedSnippet = nextSnippet || (sameUrl ? curr.previewSnippet : undefined);
+            const resolvedBg = nextBg || (sameUrl ? curr.previewBg : undefined);
+            const resolvedText = nextText || (sameUrl ? curr.previewText : undefined);
+
+            if (
+              sameUrl &&
+              curr.scrollY === resolvedScrollY &&
+              curr.scrollPct === resolvedScrollPct &&
+              curr.pageTitle === resolvedTitle &&
+              curr.previewHeading === resolvedHeading &&
+              curr.previewSnippet === resolvedSnippet &&
+              curr.previewBg === resolvedBg &&
+              curr.previewText === resolvedText
+            ) {
+              return prev;
+            }
+
+            const updated = [...prev];
+            updated[idx] = {
+              ...curr,
+              lastUrl: nextUrl,
+              scrollY: resolvedScrollY,
+              scrollPct: resolvedScrollPct,
+              pageTitle: resolvedTitle,
+              previewHeading: resolvedHeading,
+              previewSnippet: resolvedSnippet,
+              previewBg: resolvedBg,
+              previewText: resolvedText,
+              visitedAt: isScrollEvent ? curr.visitedAt : Date.now(),
+            };
+            return updated;
+          });
         }
       } else if (event.data.type === 'webdock:try-direct' && openSiteId) {
         setSites((prev) =>
@@ -798,14 +838,17 @@ export default function App() {
     setIsMoreMenuOpen(false);
   };
 
-  const resumeUrls: Record<string, string> = {};
-  const resumeScrolls: Record<string, number> = {};
-  for (const entry of history) {
-    if (entry.lastUrl) resumeUrls[entry.siteId] = entry.lastUrl;
-    if (typeof entry.scrollY === 'number' && entry.scrollY > 0) {
-      resumeScrolls[entry.siteId] = entry.scrollY;
+  const { resumeUrls, resumeScrolls } = useMemo(() => {
+    const urls: Record<string, string> = {};
+    const scrolls: Record<string, number> = {};
+    for (const entry of history) {
+      if (entry.lastUrl) urls[entry.siteId] = entry.lastUrl;
+      if (typeof entry.scrollY === 'number' && entry.scrollY > 0) {
+        scrolls[entry.siteId] = entry.scrollY;
+      }
     }
-  }
+    return { resumeUrls: urls, resumeScrolls: scrolls };
+  }, [history]);
 
   const openSite = openSiteId ? sites.find((s) => s.id === openSiteId) ?? null : null;
   const openMode = openSite

@@ -1,8 +1,8 @@
 const STORAGE_KEY = 'webdock_favicon_cache_v3';
 const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MISS_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const MAX_CONCURRENT_SITES = 8;
-const IMAGE_PROBE_TIMEOUT_MS = 3200;
+const MAX_CONCURRENT_SITES = 5;
+const IMAGE_PROBE_TIMEOUT_MS = 2200;
 const MAX_STORED_ENTRIES = 600;
 const MAX_DATA_URI_LEN = 8000;
 

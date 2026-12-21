@@ -17,6 +17,13 @@
     height: 100%;
     margin: 0;
     padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
   }
 
   html.wd-lp-lock {
@@ -24,6 +31,16 @@
     user-select: none !important;
     -webkit-touch-callout: none !important;
   }
+}
+
+.wd-card-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+}
+
+.wd-scroll-gpu {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 @media (prefers-reduced-motion: reduce) {
